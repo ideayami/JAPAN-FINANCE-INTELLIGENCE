@@ -1,15 +1,72 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+
 const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+const meta = JSON.parse(readFileSync(new URL('../public/data/meta.json', import.meta.url), 'utf8'));
+function loadDataset(key) {
+  const ds = meta.datasets.find((d) => d.key === key);
+  const parts = ds.files.map((f) => JSON.parse(readFileSync(new URL(`../public/data/${f}`, import.meta.url), 'utf8')));
+  return { ...parts[0], rows: parts.flatMap((part) => part.rows) };
+}
+const subsidies = loadDataset('subsidies');
+const regional = loadDataset('regional');
+const jgb = loadDataset('jgb');
+
 test('未確認と未取得の表示がある', () => {
   assert.match(main, /未確認/);
   assert.match(main, /未取得/);
 });
+
 test('公的情報源リンクがある', () => {
   assert.match(main, /chusho\.meti\.go\.jp/);
   assert.match(main, /boj\.or\.jp/);
+  assert.match(main, /jgrants-portal\.go\.jp/);
 });
+
 test('公開サイトにGit情報がない', () => {
   assert.doesNotMatch(main, /github/i);
+});
+
+test('採択・融資承認の保証や投資推奨をしない', () => {
+  assert.match(main, /採択や融資の承認を保証しません/);
+  assert.match(main, /売買推奨はしません/);
+});
+
+test('実データが数千件以上収録されている', () => {
+  assert.ok(meta.totalCount >= 10000, `total=${meta.totalCount}`);
+  assert.equal(subsidies.rows.length, subsidies.meta.count);
+  assert.ok(subsidies.rows.length >= 3000);
+  assert.equal(regional.rows.length, regional.meta.count);
+  assert.ok(regional.rows.length >= 10000);
+  assert.equal(regional.prefectures.length, 47);
+  assert.ok(regional.indicators.length >= 15);
+  assert.equal(jgb.rows.length, jgb.meta.count);
+  assert.ok(jgb.rows.length >= 2000);
+  assert.equal(jgb.tenors.length, 15);
+});
+
+test('各データに出典・取得日・利用条件がある', () => {
+  for (const ds of meta.datasets) {
+    assert.ok(ds.source.length > 0, ds.key);
+    assert.match(ds.fetchedAt, /^\d{4}-\d{2}-\d{2}$/);
+    assert.ok(ds.license.length > 0, ds.key);
+    assert.match(ds.licenseUrl, /^https:\/\//);
+    assert.match(ds.sourceUrl, /^https:\/\//);
+  }
+});
+
+test('補助金データにタイトルと募集期間がある', () => {
+  const withTitle = subsidies.rows.filter((r) => r[1].length > 0).length;
+  assert.equal(withTitle, subsidies.rows.length);
+  const withPeriod = subsidies.rows.filter((r) => r[5] && r[6]).length;
+  assert.ok(withPeriod / subsidies.rows.length > 0.9);
+});
+
+test('地域統計の値は数値で都道府県範囲内', () => {
+  for (const row of regional.rows) {
+    assert.ok(row[1] >= 0 && row[1] < 47);
+    assert.ok(Number.isFinite(row[3]));
+    assert.ok(row[2] >= 2005 && row[2] <= 2100);
+  }
 });
