@@ -3,7 +3,20 @@ import './style.css';
 const app = document.querySelector<HTMLDivElement>('#app');
 if (!app) throw new Error('#app が見つかりません');
 
-const FUNDING = ['創業資金', '銀行融資', '公的融資制度', '信用保証制度', 'ベンチャーキャピタル', 'エンジェル投資家', 'クラウドファンディング', '地域金融機関', '事業承継資金', '設備投資資金'];
+interface FundingItem { name: string; summary: string; source: string; url: string }
+// 各カテゴリは公式ページで内容を確認済み（確認日：2026-12-20）。条件は改定されるため最新は公式ページで確認すること。
+const FUNDING: FundingItem[] = [
+  { name: '創業資金', summary: '日本政策金融公庫「新規開業・スタートアップ支援資金」は、新たに事業を始める方または事業開始後おおむね7年以内の方を対象に、設備資金と運転資金を融資する制度です。融資限度額は7,200万円、返済期間は設備資金20年以内・運転資金10年以内（据置期間は各5年以内）と公表されています。審査の結果、希望に沿えない場合があることも明記されています。', source: '日本政策金融公庫「新規開業・スタートアップ支援資金」', url: 'https://www.jfc.go.jp/n/finance/search/01_sinkikaigyou_m.html' },
+  { name: '銀行融資', summary: '金融機関は、借り手の状況をきめ細かく把握し、円滑な資金供給や貸付けの条件変更等に努めることが求められています（金融庁の監督指針）。借入れや返済で取引金融機関との間に困りごとがある場合は、財務局・財務事務所の「中小企業等金融円滑化相談窓口」や、経済産業局の「経営改善・資金繰り相談窓口」へ相談できます。融資の可否・条件は各金融機関の審査によります。', source: '金融庁「中小・地域金融機関向けの総合的な監督指針」', url: 'https://www.fsa.go.jp/common/law/guide/chusho/02d.html' },
+  { name: '公的融資制度', summary: '日本政策金融公庫の中小企業事業は、中小企業者への長期資金を主に取り扱い、短期の運転資金は取り扱っていません。目的別の制度として、省力化支援資金、スタートアップ支援資金、BCP資金、中小企業経営力強化資金、事業承継・集約・活性化支援資金などが公式ページに掲載されています。制度ごとに限度額・利率・返済期間が異なります。', source: '日本政策金融公庫「事業資金 中小企業の方【中小企業事業】」', url: 'https://www.jfc.go.jp/n/finance/search/index_c.html' },
+  { name: '信用保証制度', summary: '中小企業が金融機関から融資を受ける際、信用保証協会が債務保証をする制度です。窓口は金融機関、または各都道府県等の信用保証協会です。創業関連保証は事業を営む前でも利用でき、信用保証協会による100％保証で最大3,500万円の資金調達が可能と経済産業省が公表しています。', source: '中小企業庁「信用保証協会について」／経済産業省「創業期に利用可能な信用保証制度について」', url: 'https://www.chusho.meti.go.jp/faq/faq/faq20_hoshou.html' },
+  { name: 'ベンチャーキャピタル', summary: 'ベンチャーキャピタルは、成長が見込まれる企業へ出資する投資会社です。中小企業基盤整備機構は「起業支援ファンド」などのファンド出資事業を通じて、ベンチャーキャピタル等が運営するファンドへ出資し、国内のリスクマネー供給を後押ししています（2026年10月21日にも起業支援ファンドへの出資公表があります）。企業が直接受けるのは各ファンドからの投資で、投資可否は各ファンドの判断によります。', source: '中小企業基盤整備機構「起業支援ファンド」公表資料', url: 'https://www.smrj.go.jp/sme/funding/fund/news/fbrion0000001zma-att/qsktgp000000emup.pdf' },
+  { name: 'エンジェル投資家', summary: 'エンジェル投資家は、創業期の企業へ個人で出資する投資家です。エンジェル税制は、スタートアップへ投資を行った個人投資家に対して税制上の優遇措置を行う制度で、起業特例・優遇措置A・優遇措置Bなどがあります。利用には、スタートアップが都道府県等へ確認申請を行い、交付された確認書を投資家が確定申告で提出する手続きが必要です。', source: '経済産業省「エンジェル税制」', url: 'https://www.meti.go.jp/policy/newbusiness/angeltax/index.html' },
+  { name: 'クラウドファンディング', summary: '株式投資型クラウドファンディングは、新規・成長企業がインターネットを通じて多くの人から少額ずつ資金を集める仕組みで、2015年に導入されました。日本証券業協会の2025年2月の規則改正資料では、発行総額上限の引上げ（1億円から5億円）と、投資上限の柔軟化（50万円、または年収・純資産に応じた設定で上限200万円）が示されています。取り扱う業者は金融商品取引業者としての登録と協会規則の遵守が必要です。', source: '日本証券業協会「株式投資型クラウドファンディング業務に関する規則の一部改正について」（2025年2月25日）', url: 'https://www.jsda.or.jp/about/public/kekka/files/20250225_cf_PCkekka_sankou.pdf' },
+  { name: '地域金融機関', summary: '地域金融機関には、地域密着型金融の担い手として、資金供給者としての役割だけでなく、顧客企業へのコンサルティング機能の発揮や、地域経済の活性化への貢献が期待されています（金融庁の監督指針）。地域の中小企業等の経営改善・事業再生支援も、資金繰り支援にとどまらず実情に応じて行うことが求められています。', source: '金融庁「中小・地域金融機関向けの総合的な監督指針」', url: 'https://www.fsa.go.jp/common/law/guide/chusho/02d.html' },
+  { name: '事業承継資金', summary: '日本政策金融公庫「事業承継・集約・活性化支援資金」（中小企業事業）は、事業の譲渡、株式の譲渡、合併などにより事業や企業を承継・集約する中小企業者の資金調達を支援する制度です。直接貸付の融資限度額は14億4千万円、返済期間は設備資金20年以内・運転資金10年以内（据置期間は各5年以内）と公表されています。申込みは日本公庫各支店の中小企業事業の窓口です。', source: '日本政策金融公庫「事業承継・集約・活性化支援資金」', url: 'https://www.jfc.go.jp/n/finance/search/jigyoukeisyou_t.html' },
+  { name: '設備投資資金', summary: '設備投資の支援策の一例として「中小企業省力化投資補助金（一般型）」があります。人手不足に悩む中小企業等が、IoT・ロボット等の人手不足解消に効果があるデジタル技術等を活用した設備を導入する経費の一部を補助する制度で、補助上限額は従業員数に応じて750万円から8,000万円（条件により最大1億円）、補助率は中小企業1/2などが公表されています。申請にはGビズIDプライムアカウントが必要です。公募時期・要件は公式ページで確認してください。', source: '中小企業省力化投資補助金（一般型）公式ページ', url: 'https://shoryokuka.smrj.go.jp/ippan/' },
+];
 
 const SOURCES = [
   { name: '中小企業庁', url: 'https://www.chusho.meti.go.jp/', note: '補助金・支援制度の公式情報' },
@@ -474,7 +487,7 @@ function renderMarkets(): void {
   }).catch((error: unknown) => { body.replaceChildren(errorBox(error)); });
 }
 
-function categorySearch(title: string, lead: string, items: string[], placeholder: string): void {
+function categorySearch(title: string, lead: string, items: FundingItem[], placeholder: string): void {
   const page = el('section', '');
   page.append(el('h1', '', title), notice(), el('p', '', lead));
   const search = el('input', 'input');
@@ -485,10 +498,13 @@ function categorySearch(title: string, lead: string, items: string[], placeholde
   const draw = () => {
     list.replaceChildren();
     const q = search.value.trim();
-    for (const item of items.filter((i) => !q || i.includes(q))) {
+    for (const item of items.filter((i) => !q || i.name.includes(q) || i.summary.includes(q))) {
       const card = el('article', 'card');
-      card.append(el('h3', '', item), el('p', '', '制度の詳細：未取得（公式ページで確認）'),
-        el('p', 'meta', '出典・更新日時：未確認。利用条件が確認できる公式データが見つかり次第、実データとして収録します。'));
+      const link = el('a', 'button secondary', '公式ページを開く');
+      link.href = item.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
+      card.append(el('h3', '', item.name), el('p', '', item.summary),
+        el('p', 'meta', `出典：${item.source}／確認日：2026-12-20／確認状態：公式情報で確認。条件は改定されるため、申込み前に公式ページで最新の内容を確認してください。`),
+        link);
       list.append(card);
     }
     if (!list.children.length) list.append(el('p', '', '該当する項目がありません。'));
