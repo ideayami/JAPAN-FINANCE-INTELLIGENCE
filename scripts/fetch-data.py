@@ -10,6 +10,9 @@
   https://www.e-stat.go.jp/node/308
 - 財務省「国債金利情報」CSV: 公共データ利用規約（第1.0版）PDL1.0、出典記載。
   https://www.mof.go.jp/about_mof/notice/index.html
+- 全国金融・物価・GDP指標、都道府県別金融・保険統計も統計ダッシュボードWebAPI
+  （日本銀行・総務省統計局・内閣府の公表統計）から取得する。日経平均株価・
+  TOPIX・新発10年国債利回りは第三者の権利が及ぶ可能性があるため収録しない。
 有料API・従量課金は使わない。数値は取得値のまま格納し、欠損は除外する。
 """
 import csv
@@ -73,7 +76,9 @@ def write_split(name: str, head: dict, rows: list) -> list[str]:
 
 
 def fetch_subsidies() -> dict:
-    keywords = ["補助", "支援", "助成", "給付", "融資", "奨励", "補助金", "助成金"]
+    keywords = ["補助", "支援", "助成", "給付", "融資", "奨励", "補助金", "助成金",
+                "創業", "設備投資", "IT導入", "事業承継", "省力化", "脱炭素",
+                "賃上げ", "研究開発", "海外展開", "人材育成", "事業再構築", "販路開拓"]
     seen: dict[str, list] = {}
     for kw in keywords:
         q = urllib.parse.urlencode(
@@ -285,20 +290,200 @@ def fetch_jgb() -> dict:
     return meta
 
 
+# 全国指標: (系列コード, 周期 1=月/2=四半期, 季節調整 1=原数値/2=季調値)
+NATIONAL_INDICATORS = [
+    ("0702010102000010010", "1", "1"),  # マネタリーベース平均残高
+    ("0702010102000030010", "1", "1"),  # （前年同月比）マネタリーベース平均残高
+    ("0702010200000010010", "1", "1"),  # マネーストック（M2）
+    ("0702010200000030010", "1", "1"),  # （前年同月比）マネーストック（M2）
+    ("0702010202000010030", "1", "1"),  # マネーストック（広義流動性）
+    ("0702010202000030030", "1", "1"),  # （前年同月比）マネーストック（広義流動性）
+    ("0702020201000010000", "1", "1"),  # 銀行貸出
+    ("0702020201000030000", "1", "1"),  # （前年同月比）銀行貸出
+    ("0702020300000010010", "1", "1"),  # コールレート（無担保O/N物）
+    ("0702020401000010010", "1", "1"),  # ドル・円スポット17時時点／月末
+    ("0703010501010090000", "1", "1"),  # 消費者物価指数（総合）2020年基準
+    ("0703010501010090010", "1", "1"),  # 消費者物価指数（生鮮食品を除く総合）2020年基準
+    ("0703010501010090040", "1", "1"),  # 消費者物価指数（生鮮食品及びエネルギーを除く総合）2020年基準
+    ("0703010501010030000", "1", "1"),  # （前年同月比）消費者物価指数（総合）2020年基準
+    ("0703010501010030010", "1", "1"),  # （前年同月比）消費者物価指数（生鮮食品を除く総合）2020年基準
+    ("0703010501010030040", "1", "1"),  # （前年同月比）消費者物価指数（生鮮食品及びエネルギーを除く総合）2020年基準
+    ("0705010501000010000", "2", "2"),  # （季節調整値）国内総生産（支出側）（名目）2020年基準
+    ("0705020501000010000", "2", "2"),  # （季節調整値）国内総生産（支出側）（実質）2020年基準
+    ("0705010501000060000", "2", "2"),  # （前期比年率）国内総生産（支出側）（名目）2020年基準
+    ("0705020501000060000", "2", "2"),  # （前期比年率）国内総生産（支出側）（実質）2020年基準
+]
+
+# 都道府県別金融・保険: (系列コード, 周期 3=年/4=年度)
+PREF_FINANCE_INDICATORS = [
+    ("0702020201010010010", "3"),  # 国内銀行貸出残高
+    ("0702020102000010010", "3"),  # 郵便貯金残高
+    ("0702020101010110000", "4"),  # 国内銀行預金残高（人口1人当たり）
+    ("0702020102000110010", "4"),  # 郵便貯金残高（人口1人当たり）
+    ("0702030104000020010", "3"),  # 任意自動車保険普及率（車両）
+    ("0702030104000020020", "3"),  # 任意自動車保険普及率（対人）
+    ("0702030104000020030", "3"),  # 任意自動車保険普及率（対物）
+    ("0702030104000020050", "3"),  # 任意自動車保険普及率（人身傷害実損払）
+    ("0702030201020010010", "3"),  # 民間生命保険保有契約件数
+    ("0702030202020010010", "3"),  # 民間生命保険保有契約保険金額
+    ("0702030201010110010", "4"),  # 民間生命保険新契約件数（個人契約分）
+    ("0702030202010110010", "4"),  # 民間生命保険新契約保険金額（個人契約分）
+]
+
+CYCLE_LABEL = {"1": "月", "2": "四半期", "3": "年", "4": "年度"}
+
+
+def indicator_class(code: str, rank: str, cycle: str, seasonal: str = "1") -> dict:
+    q = urllib.parse.urlencode({"Lang": "JP", "IndicatorCode": code})
+    data = get_json(f"https://dashboard.e-stat.go.jp/api/1.0/Json/getIndicatorInfo?{q}")
+    objs = data["GET_META_INDICATOR_INF"]["METADATA_INF"]["CLASS_INF"]["CLASS_OBJ"]
+    if isinstance(objs, dict):
+        objs = [objs]
+    obj = objs[0]
+    classes = obj.get("CLASS", [])
+    if isinstance(classes, dict):
+        classes = [classes]
+    for c in classes:
+        if (c.get("RegionalRank", {}).get("@code") == rank
+                and c.get("cycle", {}).get("@code") == cycle
+                and c.get("IsSeasonal", {}).get("@code", "1") == seasonal):
+            return {
+                "code": code,
+                "name": c.get("@name") or obj.get("@name", ""),
+                "unit": c.get("@unit", ""),
+                "stat": c.get("@statName", ""),
+                "cycle": CYCLE_LABEL[cycle],
+            }
+    raise RuntimeError(f"メタ情報が見つかりません: {code} rank={rank} cycle={cycle} seasonal={seasonal}")
+
+
+def dashboard_values(code: str, rank: str, cycle: str, seasonal: str = "1") -> list:
+    q = urllib.parse.urlencode(
+        {"Lang": "JP", "IndicatorCode": code, "RegionLevel": rank, "Cycle": cycle})
+    data = get_json(f"https://dashboard.e-stat.go.jp/api/1.0/Json/getData?{q}")
+    objs = data["GET_STATS"]["STATISTICAL_DATA"]["DATA_INF"]["DATA_OBJ"]
+    if isinstance(objs, dict):
+        objs = [objs]
+    values = []
+    for o in objs:
+        v = o["VALUE"]
+        if v.get("@cycle") != cycle or v.get("@regionRank") != rank:
+            continue
+        if v.get("@isSeasonal", "1") != seasonal:
+            continue
+        try:
+            value = float(v.get("$", ""))
+        except ValueError:
+            continue
+        if value == int(value):
+            value = int(value)
+        values.append((v.get("@regionCode", ""), v.get("@time", ""), value))
+    return values
+
+
+def period_label(time_code: str, cycle: str) -> str | None:
+    year = int(time_code[:4])
+    if year < MIN_YEAR:
+        return None
+    if cycle == "1":
+        return f"{year}-{time_code[4:6]}"
+    if cycle == "2":
+        return f"{year}-Q{time_code[4]}"
+    return str(year)
+
+
+DASHBOARD_LICENSE = {
+    "license": "e-Stat利用規約（政府標準利用規約第2.0版準拠。出典記載により自由利用・商用利用可、加工時はその旨を明記）",
+    "licenseUrl": "https://www.e-stat.go.jp/node/308",
+    "sourceUrl": "https://dashboard.e-stat.go.jp/",
+    "fetchedAt": FETCHED_AT,
+}
+
+
+def fetch_national() -> dict:
+    indicators = []
+    rows = []
+    for idx, (code, cycle, seasonal) in enumerate(NATIONAL_INDICATORS):
+        meta = indicator_class(code, "2", cycle, seasonal)
+        indicators.append(meta)
+        count = 0
+        for region, time_code, value in dashboard_values(code, "2", cycle, seasonal):
+            if region != "00000":
+                continue
+            label = period_label(time_code, cycle)
+            if label is None:
+                continue
+            rows.append([idx, label, value])
+            count += 1
+        print("national", code, meta["name"], count)
+        time.sleep(0.3)
+    rows.sort(key=lambda r: (r[0], r[1]))
+    meta = {
+        "source": "出典：政府統計の総合窓口(e-Stat) 統計ダッシュボード WebAPI（日本銀行・総務省統計局・内閣府の公表統計。各指標の統計調査名を併記）を加工して作成",
+        **DASHBOARD_LICENSE,
+        "period": f"{MIN_YEAR}年以降の月次・四半期データ（指標ごとに最新時点が異なります）",
+        "count": len(rows),
+        "note": "数値は公表統計の実測値です。消費者物価指数は2020年基準、GDPは2020年基準の季節調整値です。株価指数など第三者の権利が及ぶ可能性がある指標は収録していません。投資商品の売買を推奨するものではありません。",
+    }
+    meta["files"] = write_split("national", {
+        "meta": meta, "indicators": indicators,
+    }, rows)
+    return meta
+
+
+def fetch_pref_finance() -> dict:
+    indicators = []
+    rows = []
+    for idx, (code, cycle) in enumerate(PREF_FINANCE_INDICATORS):
+        meta = indicator_class(code, "3", cycle)
+        indicators.append(meta)
+        count = 0
+        for region, time_code, value in dashboard_values(code, "3", cycle):
+            if len(region) != 5 or not region.endswith("000"):
+                continue
+            pref_idx = int(region[:2]) - 1
+            if not (0 <= pref_idx < 47):
+                continue
+            year = int(time_code[:4])
+            if year < MIN_YEAR:
+                continue
+            rows.append([idx, pref_idx, year, value])
+            count += 1
+        print("pref-finance", code, meta["name"], count)
+        time.sleep(0.3)
+    meta = {
+        "source": "出典：政府統計の総合窓口(e-Stat) 統計ダッシュボード WebAPI（各指標の統計調査名を併記）を加工して作成",
+        **DASHBOARD_LICENSE,
+        "period": f"{MIN_YEAR}年以降の都道府県別データ（指標ごとに最新年が異なります）",
+        "count": len(rows),
+        "note": "国内銀行貸出残高・郵便貯金残高・保険普及率などの公表統計です。最新年が古い指標はそのまま表示し、推計で補完していません。",
+    }
+    meta["files"] = write_split("regional-finance", {
+        "meta": meta, "prefectures": PREFECTURES, "indicators": indicators,
+    }, rows)
+    return meta
+
+
 def main() -> None:
     subsidies = fetch_subsidies()
     regional = fetch_regional()
     jgb = fetch_jgb()
+    national = fetch_national()
+    pref_finance = fetch_pref_finance()
+    datasets = [
+        {"key": "subsidies", "label": "補助金・助成金（Jグランツ）", **subsidies},
+        {"key": "regional", "label": "都道府県別経済統計（e-Stat統計ダッシュボード）", **regional},
+        {"key": "jgb", "label": "国債金利情報（財務省）", **jgb},
+        {"key": "national", "label": "全国金融・物価・GDP指標（e-Stat統計ダッシュボード）", **national},
+        {"key": "regionalFinance", "label": "都道府県別金融・保険統計（e-Stat統計ダッシュボード）", **pref_finance},
+    ]
+    total = sum(ds["count"] for ds in datasets)
     write_json("meta.json", {
         "fetchedAt": FETCHED_AT,
-        "datasets": [
-            {"key": "subsidies", "label": "補助金・助成金（Jグランツ）", **subsidies},
-            {"key": "regional", "label": "都道府県別経済統計（e-Stat統計ダッシュボード）", **regional},
-            {"key": "jgb", "label": "国債金利情報（財務省）", **jgb},
-        ],
-        "totalCount": subsidies["count"] + regional["count"] + jgb["count"],
+        "datasets": datasets,
+        "totalCount": total,
     })
-    print("total", subsidies["count"] + regional["count"] + jgb["count"])
+    print("total", total)
 
 
 if __name__ == "__main__":

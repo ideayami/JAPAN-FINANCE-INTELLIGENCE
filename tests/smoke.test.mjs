@@ -12,6 +12,8 @@ function loadDataset(key) {
 const subsidies = loadDataset('subsidies');
 const regional = loadDataset('regional');
 const jgb = loadDataset('jgb');
+const national = loadDataset('national');
+const regionalFinance = loadDataset('regionalFinance');
 
 test('未確認と未取得の表示がある', () => {
   assert.match(main, /未確認/);
@@ -44,6 +46,33 @@ test('実データが数千件以上収録されている', () => {
   assert.equal(jgb.rows.length, jgb.meta.count);
   assert.ok(jgb.rows.length >= 2000);
   assert.equal(jgb.tenors.length, 15);
+  assert.equal(national.rows.length, national.meta.count);
+  assert.ok(national.rows.length >= 4000);
+  assert.ok(national.indicators.length >= 15);
+  assert.equal(regionalFinance.rows.length, regionalFinance.meta.count);
+  assert.ok(regionalFinance.rows.length >= 5000);
+  assert.equal(regionalFinance.prefectures.length, 47);
+  assert.ok(regionalFinance.indicators.length >= 10);
+  assert.equal(meta.totalCount,
+    subsidies.rows.length + regional.rows.length + jgb.rows.length
+    + national.rows.length + regionalFinance.rows.length);
+});
+
+test('全国指標の期間と値は妥当', () => {
+  for (const row of national.rows) {
+    assert.match(row[1], /^\d{4}-(0[1-9]|1[0-2]|Q[1-4])$/);
+    assert.ok(Number.isFinite(row[2]));
+    assert.ok(row[0] >= 0 && row[0] < national.indicators.length);
+  }
+  assert.doesNotMatch(JSON.stringify(national.indicators), /日経平均|TOPIX/);
+});
+
+test('都道府県別金融・保険統計の値は数値で都道府県範囲内', () => {
+  for (const row of regionalFinance.rows) {
+    assert.ok(row[1] >= 0 && row[1] < 47);
+    assert.ok(Number.isFinite(row[3]));
+    assert.ok(row[2] >= 2005 && row[2] <= 2100);
+  }
 });
 
 test('各データに出典・取得日・利用条件がある', () => {

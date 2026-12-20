@@ -37,6 +37,8 @@ type RegionalRow = [number, number, number, number];
 interface RegionalData { meta: DataMeta; prefectures: string[]; indicators: Indicator[]; rows: RegionalRow[] }
 type JgbRow = [string, ...(number | null)[]];
 interface JgbData { meta: DataMeta; tenors: number[]; rows: JgbRow[] }
+type NationalRow = [number, string, number];
+interface NationalData { meta: DataMeta; indicators: Indicator[]; rows: NationalRow[] }
 interface MetaData { fetchedAt: string; totalCount: number; datasets: Array<DataMeta & { key: string; label: string }> }
 
 const dataCache = new Map<string, Promise<unknown>>();
@@ -90,6 +92,7 @@ app.innerHTML = `
         <a href="#/subsidies">補助金・助成金</a>
         <a href="#/funding">資金調達</a>
         <a href="#/markets">金融情報</a>
+        <a href="#/national">全国金融指標</a>
         <a href="#/regions">地域経済</a>
         <a href="#/bookmarks">ブックマーク</a>
         <a href="#/ai">AI金融相談</a>
@@ -191,7 +194,7 @@ function renderHome(): void {
     total.append(el('p', 'stat-value', fmt.format(meta.totalCount)),
       el('p', 'stat-label', `収録した実データの合計件数（${meta.fetchedAt}取得）`));
     stats.append(total);
-    const hrefs: Record<string, string> = { subsidies: '#/subsidies', regional: '#/regions', jgb: '#/markets' };
+    const hrefs: Record<string, string> = { subsidies: '#/subsidies', regional: '#/regions', jgb: '#/markets', national: '#/national', regionalFinance: '#/regions' };
     for (const ds of meta.datasets) {
       const card = el('article', 'card stat-card');
       const link = el('a', 'button secondary', 'データを見る');
@@ -207,7 +210,8 @@ function renderHome(): void {
     ['補助金・助成金検索', 'Jグランツ登録の補助金・助成金を対象地域・従業員数・募集状況で検索', '#/subsidies'],
     ['資金調達情報', '融資・投資・創業資金の案内（制度詳細は公式ページで確認）', '#/funding'],
     ['金融情報', '財務省「国債金利情報」の日次利回り（年限別）', '#/markets'],
-    ['地域経済分析', '47都道府県の経済統計（県民経済計算・経済センサス等）', '#/regions'],
+    ['全国金融指標', 'マネーストック・銀行貸出・為替・消費者物価・GDPの月次・四半期推移', '#/national'],
+    ['地域経済分析', '47都道府県の経済統計と金融・保険統計（県民経済計算・経済センサス等）', '#/regions'],
     ['ブックマーク', '制度・企業を保存（このブラウザ内）', '#/bookmarks'],
     ['AI金融相談', '資金調達・補助金の整理補助', '#/ai'],
     ['データソース', '公的情報源・出典・利用条件', '#/sources'],
@@ -334,16 +338,14 @@ function renderSubsidies(): void {
   }).catch((error: unknown) => { body.replaceChildren(errorBox(error)); });
 }
 
-function renderRegions(): void {
-  const page = el('section', '');
-  page.append(el('h1', '', '地域経済分析（都道府県別経済統計）'), notice(),
-    el('p', '', 'e-Stat統計ダッシュボードの公表統計から、県民経済計算・経済センサスなどの都道府県別データを収録しています。指標と年を選ぶと47都道府県を値の大きい順に表示します。調査年・単位は指標ごとに異なり、古い最新年の指標はそのまま表示します（推計で補完しません）。'));
+function regionalSection(key: string, heading: string): HTMLElement {
+  const section = el('div', '');
+  section.append(el('h2', '', heading));
   const body = el('div', '');
-  body.append(loadingBox('地域経済データを読み込んでいます…'));
-  page.append(body);
-  root.replaceChildren(page);
+  body.append(loadingBox('データを読み込んでいます…'));
+  section.append(body);
 
-  void fetchDataset<RegionalData>('regional').then((data) => {
+  void fetchDataset<RegionalData>(key).then((data) => {
     const controls = el('div', 'controls');
     const indicatorSelect = el('select', 'input');
     indicatorSelect.setAttribute('aria-label', '指標');
@@ -406,6 +408,78 @@ function renderRegions(): void {
     fillYears();
     draw();
     body.replaceChildren(controls, summary, wrap, metaBox(data.meta));
+  }).catch((error: unknown) => { body.replaceChildren(errorBox(error)); });
+  return section;
+}
+
+function renderRegions(): void {
+  const page = el('section', '');
+  page.append(el('h1', '', '地域経済分析（都道府県別統計）'), notice(),
+    el('p', '', 'e-Stat統計ダッシュボードの公表統計から、県民経済計算・経済センサスなどの都道府県別経済統計と、国内銀行貸出残高・郵便貯金残高・保険普及率などの金融・保険統計を収録しています。指標と年を選ぶと47都道府県を値の大きい順に表示します。調査年・単位は指標ごとに異なり、古い最新年の指標はそのまま表示します（推計で補完しません）。'),
+    regionalSection('regional', '都道府県別経済統計'),
+    regionalSection('regionalFinance', '都道府県別金融・保険統計'));
+  root.replaceChildren(page);
+}
+
+function renderNational(): void {
+  const page = el('section', '');
+  page.append(el('h1', '', '全国金融・物価・GDP指標'), notice(),
+    el('p', '', '日本銀行・総務省統計局・内閣府の公表統計から、マネタリーベース、マネーストック、銀行貸出、コールレート、ドル・円相場（月末）、消費者物価指数（2020年基準）、GDP（2020年基準・季節調整値）の月次・四半期推移を収録しています。株価指数など第三者の権利が及ぶ可能性がある指標は収録していません。投資商品の売買を推奨するものではありません。'));
+  const body = el('div', '');
+  body.append(loadingBox('全国指標データを読み込んでいます…'));
+  page.append(body);
+  root.replaceChildren(page);
+
+  void fetchDataset<NationalData>('national').then((data) => {
+    const controls = el('div', 'controls');
+    const indicatorSelect = el('select', 'input');
+    indicatorSelect.setAttribute('aria-label', '指標');
+    data.indicators.forEach((ind, i) => {
+      indicatorSelect.append(new Option(`${ind.name}（${ind.unit || '単位なし'}・${ind.cycle}）`, String(i)));
+    });
+    const search = el('input', 'input');
+    search.placeholder = '期間で検索（例：2026、2025-06、2026-Q）';
+    search.setAttribute('aria-label', '期間で検索');
+    controls.append(indicatorSelect, search);
+
+    const summary = el('p', 'lead');
+    const { wrap, tbody } = makeTable(['対象期間', '値', '単位', '周期', '統計調査名']);
+    const more = el('button', 'button secondary', 'もっと見る');
+    more.type = 'button';
+    let shown = 60;
+
+    const draw = () => {
+      const idx = Number(indicatorSelect.value);
+      const ind = data.indicators[idx] as Indicator;
+      const q = search.value.trim();
+      const rows = data.rows
+        .filter((row) => row[0] === idx && (!q || row[1].includes(q)))
+        .slice().reverse();
+      const latest = data.rows.filter((row) => row[0] === idx).at(-1);
+      summary.textContent = latest
+        ? `${ind.name}：最新は${latest[1]}の${fmtValue(latest[2])}${ind.unit}（出典統計：${ind.stat}）／ 該当${fmt.format(rows.length)}件中${Math.min(shown, rows.length)}件を表示（新しい順）`
+        : `${ind.name}：データ未取得`;
+      tbody.replaceChildren();
+      for (const row of rows.slice(0, shown)) {
+        const tr = el('tr');
+        tr.append(el('td', '', row[1]), el('td', 'num', fmtValue(row[2])),
+          el('td', '', ind.unit || '—'), el('td', '', ind.cycle), el('td', '', ind.stat));
+        tbody.append(tr);
+      }
+      if (!rows.length) {
+        const tr = el('tr');
+        const td = el('td', '', '該当する期間のデータがありません（未取得の期間は表示しません）。');
+        td.colSpan = 5;
+        tr.append(td);
+        tbody.append(tr);
+      }
+      more.style.display = rows.length > shown ? '' : 'none';
+    };
+    indicatorSelect.addEventListener('change', () => { shown = 60; draw(); });
+    search.addEventListener('input', () => { shown = 60; draw(); });
+    more.addEventListener('click', () => { shown += 120; draw(); });
+    draw();
+    body.replaceChildren(controls, summary, wrap, more, metaBox(data.meta));
   }).catch((error: unknown) => { body.replaceChildren(errorBox(error)); });
 }
 
@@ -613,7 +687,7 @@ function renderAbout(): void {
   const page = el('section', '');
   page.append(el('h1', '', '運用方針'),
     el('p', 'lead', '開発・運用は完全無料です。有料API・従量課金・自動アップグレード・自動チャージは禁止し、無料枠を超えた場合は処理を停止します。'),
-    el('p', '', '実データは、利用条件が確認できる公式・公開データ（Jグランツ補助金情報取得API、e-Stat統計ダッシュボードWebAPI、財務省「国債金利情報」CSV）から取得し、出典・取得日・対象期間・利用条件を表示します。未確認・未取得の項目はそのまま表示し、数値を推測で補完しません。'),
+    el('p', '', '実データは、利用条件が確認できる公式・公開データ（Jグランツ補助金情報取得API、e-Stat統計ダッシュボードWebAPI、財務省「国債金利情報」CSV）から取得し、出典・取得日・対象期間・利用条件を表示します。全国金融・物価・GDP指標と都道府県別金融・保険統計も統計ダッシュボード経由の公表統計です。株価指数など第三者の権利が及ぶ可能性がある指標は収録しません。未確認・未取得の項目はそのまま表示し、数値を推測で補完しません。'),
     el('p', '', '補助金の採択・融資の承認を保証する表現や、投資商品の売買推奨はしません。投資助言・融資仲介・出資募集などの規制対象サービスは、法的要件を確認するまで実装しません。'),
     el('p', '', '公開情報とAI推定情報を区別し、古い情報には取得日・対象年を表示します。'));
   root.replaceChildren(page);
@@ -624,6 +698,7 @@ function route(): void {
   if (hash.startsWith('#/subsidies')) renderSubsidies();
   else if (hash.startsWith('#/funding')) categorySearch('資金調達情報', '資金調達方法の特徴・利用条件・必要書類・公式窓口を整理します。制度の詳細は公式ページで確認してください。', FUNDING, '資金調達で検索（例：融資）');
   else if (hash.startsWith('#/markets')) renderMarkets();
+  else if (hash.startsWith('#/national')) renderNational();
   else if (hash.startsWith('#/regions')) renderRegions();
   else if (hash.startsWith('#/bookmarks')) renderBookmarks();
   else if (hash.startsWith('#/ai')) renderAi();
