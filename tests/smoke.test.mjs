@@ -99,3 +99,16 @@ test('地域統計の値は数値で都道府県範囲内', () => {
     assert.ok(row[2] >= 2005 && row[2] <= 2100);
   }
 });
+
+test('締切カレンダー・地域比較・利回り変化がある', () => {
+  assert.match(main, /補助金締切カレンダー/);
+  assert.match(main, /残り日数/);
+  assert.match(main, /開始前（今後開始予定）/);
+  assert.match(main, /2つの都道府県を比較/);
+  assert.match(main, /前年との差（計算値）/);
+  assert.match(main, /約1年前との差/);
+  assert.match(main, /10年−2年/);
+  // 対象地域は複合表記の構成要素で判定し、都道府県選択時は全国対象を含む
+  assert.match(main, /subsidyAreaMatches/);
+  assert.match(main, /全国対象を含む/);
+});
