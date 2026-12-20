@@ -3,10 +3,7 @@ import './style.css';
 const app = document.querySelector<HTMLDivElement>('#app');
 if (!app) throw new Error('#app が見つかりません');
 
-const PREFECTURES = ['北海道','青森県','岩手県','宮城県','秋田県','山形県','福島県','茨城県','栃木県','群馬県','埼玉県','千葉県','東京都','神奈川県','新潟県','富山県','石川県','福井県','山梨県','長野県','岐阜県','静岡県','愛知県','三重県','滋賀県','京都府','大阪府','兵庫県','奈良県','和歌山県','鳥取県','島根県','岡山県','広島県','山口県','徳島県','香川県','愛媛県','高知県','福岡県','佐賀県','長崎県','熊本県','大分県','宮崎県','鹿児島県','沖縄県'];
-const SUBSIDIES = ['中小企業向け支援','スタートアップ向け支援','創業支援','設備投資支援','IT導入支援','研究開発支援','省エネ・脱炭素支援','農業支援','海外展開支援','人材育成支援','雇用関連助成金','事業承継支援'];
-const FUNDING = ['創業資金','銀行融資','公的融資制度','信用保証制度','ベンチャーキャピタル','エンジェル投資家','クラウドファンディング','地域金融機関','事業承継資金','設備投資資金'];
-const MARKETS = ['金利動向','政策金利','為替情報','国債関連情報','株式市場の公開情報','債券市場の公開情報','銀行貸出動向','金融政策','金融統計','地域金融の動向'];
+const FUNDING = ['創業資金', '銀行融資', '公的融資制度', '信用保証制度', 'ベンチャーキャピタル', 'エンジェル投資家', 'クラウドファンディング', '地域金融機関', '事業承継資金', '設備投資資金'];
 
 const SOURCES = [
   { name: '中小企業庁', url: 'https://www.chusho.meti.go.jp/', note: '補助金・支援制度の公式情報' },
@@ -16,12 +13,59 @@ const SOURCES = [
 ];
 
 interface Bookmark { title: string; kind: string; note: string }
+interface DataMeta {
+  source: string; sourceUrl: string; license: string; licenseUrl: string;
+  fetchedAt: string; count: number; note: string; period?: string; keywords?: string[]; files?: string[];
+}
+type SubsidyRow = [string, string, number, number, number | null, string | null, string | null, string, number];
+interface SubsidiesData { meta: DataMeta; areas: string[]; employees: string[]; institutions: string[]; rows: SubsidyRow[] }
+interface Indicator { code: string; name: string; unit: string; stat: string; cycle: string }
+type RegionalRow = [number, number, number, number];
+interface RegionalData { meta: DataMeta; prefectures: string[]; indicators: Indicator[]; rows: RegionalRow[] }
+type JgbRow = [string, ...(number | null)[]];
+interface JgbData { meta: DataMeta; tenors: number[]; rows: JgbRow[] }
+interface MetaData { fetchedAt: string; totalCount: number; datasets: Array<DataMeta & { key: string; label: string }> }
+
+const dataCache = new Map<string, Promise<unknown>>();
+function fetchData<T>(name: string): Promise<T> {
+  if (!dataCache.has(name)) {
+    dataCache.set(name, fetch(`./data/${name}.json`).then((res) => {
+      if (!res.ok) throw new Error(`データ取得に失敗しました（${res.status}）`);
+      return res.json() as Promise<unknown>;
+    }));
+  }
+  return dataCache.get(name) as Promise<T>;
+}
+
+// 大きなデータセットは分割ファイル（meta.json の files）として収録し、ここで結合する
+async function fetchDataset<T extends { rows: unknown[] }>(key: string): Promise<T> {
+  const meta = await fetchData<MetaData>('meta');
+  const dataset = meta.datasets.find((ds) => ds.key === key);
+  if (!dataset?.files?.length) throw new Error(`データセットが見つかりません：${key}`);
+  const parts = await Promise.all(dataset.files.map(async (file) => {
+    const res = await fetch(`./data/${file}`);
+    if (!res.ok) throw new Error(`データ取得に失敗しました（${res.status}）`);
+    return res.json() as Promise<Record<string, unknown> & { rows: unknown[] }>;
+  }));
+  const head = parts[0] as Record<string, unknown>;
+  return { ...head, rows: parts.flatMap((part) => part.rows) } as T;
+}
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
   if (className) node.className = className;
   if (text) node.textContent = text;
   return node;
+}
+
+const fmt = new Intl.NumberFormat('ja-JP');
+function fmtValue(value: number): string {
+  return Number.isInteger(value) ? fmt.format(value) : fmt.format(Math.round(value * 1000) / 1000);
+}
+function todayString(): string {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
 app.innerHTML = `
@@ -44,7 +88,7 @@ app.innerHTML = `
   <main id="page-root" class="site-main"></main>
   <footer class="site-footer">
     <p>JAPAN FINANCE INTELLIGENCE — 全国企業・地域経済・金融・補助金・資金調達情報分析プラットフォーム</p>
-    <p>開発・運用は完全無料です。出典・更新日時を表示します。</p>
+    <p>開発・運用は完全無料です。出典・取得日・利用条件を表示します。</p>
   </footer>`;
 const rootElement = app.querySelector<HTMLElement>('#page-root');
 if (!rootElement) throw new Error('#page-root が見つかりません');
@@ -52,6 +96,54 @@ const root: HTMLElement = rootElement;
 
 function notice(): HTMLElement {
   return el('p', 'lead', '公開情報を中心に扱い、非公開の財務情報や個人の口座・資産情報は収集しません。補助金の採択や融資の承認を保証しません。投資商品の売買推奨はしません。');
+}
+
+function metaBox(meta: DataMeta): HTMLElement {
+  const box = el('div', 'card meta-box');
+  const sourceLink = el('a', '', '公式ページ');
+  sourceLink.href = meta.sourceUrl; sourceLink.target = '_blank'; sourceLink.rel = 'noopener noreferrer';
+  const licenseLink = el('a', '', '利用条件');
+  licenseLink.href = meta.licenseUrl; licenseLink.target = '_blank'; licenseLink.rel = 'noopener noreferrer';
+  const lines: Array<[string, string]> = [
+    ['出典', meta.source],
+    ['取得日', `${meta.fetchedAt}（静的データとして収録。最新情報は公式ページで確認）`],
+    ['収録件数', `${fmt.format(meta.count)}件`],
+    ['利用条件', meta.license],
+  ];
+  if (meta.period) lines.push(['対象期間', meta.period]);
+  if (meta.keywords) lines.push(['検索キーワード', meta.keywords.join('／')]);
+  for (const [label, text] of lines) {
+    const p = el('p', 'meta');
+    p.append(el('strong', '', `${label}：`), document.createTextNode(text));
+    box.append(p);
+  }
+  const links = el('p', 'meta');
+  links.append(sourceLink, document.createTextNode('　'), licenseLink);
+  box.append(links, el('p', 'meta', meta.note));
+  return box;
+}
+
+function loadingBox(text: string): HTMLElement {
+  return el('p', 'lead', text);
+}
+function errorBox(error: unknown): HTMLElement {
+  const box = el('div', 'card notice');
+  box.append(el('h3', '', 'データ未取得'),
+    el('p', '', `実データの読み込みに失敗しました。数値は表示しません。${error instanceof Error ? error.message : ''}`));
+  return box;
+}
+
+function makeTable(headers: string[]): { wrap: HTMLElement; tbody: HTMLTableSectionElement } {
+  const wrap = el('div', 'table-wrap');
+  const table = el('table', 'data-table');
+  const thead = el('thead');
+  const tr = el('tr');
+  for (const h of headers) tr.append(el('th', '', h));
+  thead.append(tr);
+  const tbody = el('tbody');
+  table.append(thead, tbody);
+  wrap.append(table);
+  return { wrap, tbody };
 }
 
 function loadBookmarks(): Bookmark[] {
@@ -67,7 +159,8 @@ function sourceCards(): HTMLElement {
     const card = el('article', 'card');
     const link = el('a', 'button secondary', '公式ページを開く');
     link.href = source.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
-    card.append(el('h3', '', source.name), el('p', '', source.note), el('p', 'meta', '取得状況：公式ページへのリンク（自動取得は利用条件確認後に段階実装）'), link);
+    card.append(el('h3', '', source.name), el('p', '', source.note),
+      el('p', 'meta', '取得状況：公式ページへのリンク（利用条件が確認できない情報は取り込まず、公式リンクに留めます）'), link);
     grid.append(card);
   }
   return grid;
@@ -76,15 +169,35 @@ function sourceCards(): HTMLElement {
 function renderHome(): void {
   const page = el('section', '');
   page.append(el('h1', '', '日本のお金の流れと経済の動きを、見える化する'), notice());
+  const stats = el('div', 'card-grid');
+  stats.append(loadingBox('実データの収録件数を読み込んでいます…'));
+  page.append(stats);
+  void fetchData<MetaData>('meta').then((meta) => {
+    stats.replaceChildren();
+    const total = el('article', 'card stat-card');
+    total.append(el('p', 'stat-value', fmt.format(meta.totalCount)),
+      el('p', 'stat-label', `収録した実データの合計件数（${meta.fetchedAt}取得）`));
+    stats.append(total);
+    const hrefs: Record<string, string> = { subsidies: '#/subsidies', regional: '#/regions', jgb: '#/markets' };
+    for (const ds of meta.datasets) {
+      const card = el('article', 'card stat-card');
+      const link = el('a', 'button secondary', 'データを見る');
+      link.href = hrefs[ds.key] ?? '#/sources';
+      card.append(el('p', 'stat-value', fmt.format(ds.count)),
+        el('p', 'stat-label', `${ds.label}（件）`), el('p', 'meta', ds.source), link);
+      stats.append(card);
+    }
+  }).catch((error: unknown) => { stats.replaceChildren(errorBox(error)); });
+
   const grid = el('div', 'card-grid');
   const cards: Array<[string, string, string]> = [
-    ['補助金・助成金検索', '支援制度の種類と公式情報への案内', '#/subsidies'],
-    ['資金調達情報', '融資・投資・創業資金の案内', '#/funding'],
-    ['金融情報', '金利・為替・金融統計の案内', '#/markets'],
-    ['地域経済分析', '47都道府県の経済情報', '#/regions'],
+    ['補助金・助成金検索', 'Jグランツ登録の補助金・助成金を対象地域・従業員数・募集状況で検索', '#/subsidies'],
+    ['資金調達情報', '融資・投資・創業資金の案内（制度詳細は公式ページで確認）', '#/funding'],
+    ['金融情報', '財務省「国債金利情報」の日次利回り（年限別）', '#/markets'],
+    ['地域経済分析', '47都道府県の経済統計（県民経済計算・経済センサス等）', '#/regions'],
     ['ブックマーク', '制度・企業を保存（このブラウザ内）', '#/bookmarks'],
     ['AI金融相談', '資金調達・補助金の整理補助', '#/ai'],
-    ['データソース', '公的情報源と利用条件', '#/sources'],
+    ['データソース', '公的情報源・出典・利用条件', '#/sources'],
     ['運用方針', '法令配慮と無料運用', '#/about'],
   ];
   for (const [title, text, href] of cards) {
@@ -96,6 +209,269 @@ function renderHome(): void {
   }
   page.append(grid);
   root.replaceChildren(page);
+}
+
+function subsidyStatus(row: SubsidyRow, today: string): string {
+  const [, , , , , start, end] = row;
+  if (start && today < start) return '開始前';
+  if (end && today > end) return '終了';
+  if (start && end) return '募集中';
+  return '未確認';
+}
+
+function renderSubsidies(): void {
+  const page = el('section', '');
+  page.append(el('h1', '', '補助金・助成金検索'), notice(),
+    el('p', '', '政府公式の補助金申請システム「Jグランツ」に登録された補助金・助成金の公募情報です。対象地域・従業員数・募集状況で絞り込めます。申請条件・補助率・上限額・公募期間は公式の公募要領で必ず確認してください。採択を保証するものではありません。'));
+  const body = el('div', '');
+  body.append(loadingBox('補助金データを読み込んでいます…'));
+  page.append(body);
+  root.replaceChildren(page);
+
+  void fetchDataset<SubsidiesData>('subsidies').then((data) => {
+    const today = todayString();
+    const controls = el('div', 'controls');
+    const search = el('input', 'input');
+    search.placeholder = '補助金名・制度名で検索（例：創業、設備、IT）';
+    search.setAttribute('aria-label', '補助金名で検索');
+    const areaSelect = el('select', 'input');
+    areaSelect.setAttribute('aria-label', '対象地域');
+    areaSelect.append(new Option('対象地域：すべて', ''));
+    for (const area of data.areas) areaSelect.append(new Option(area, area));
+    const statusSelect = el('select', 'input');
+    statusSelect.setAttribute('aria-label', '募集状況');
+    for (const s of ['', '募集中', '開始前', '終了', '未確認']) {
+      statusSelect.append(new Option(s ? `募集状況：${s}` : '募集状況：すべて', s));
+    }
+    statusSelect.value = '募集中';
+    const empSelect = el('select', 'input');
+    empSelect.setAttribute('aria-label', '従業員数');
+    empSelect.append(new Option('従業員数：すべて', ''));
+    for (const emp of data.employees) empSelect.append(new Option(emp, emp));
+    const sortSelect = el('select', 'input');
+    sortSelect.setAttribute('aria-label', '並び順');
+    sortSelect.append(new Option('並び順：締切が近い順', 'end'),
+      new Option('並び順：上限額が高い順', 'limit'),
+      new Option('並び順：開始日が新しい順', 'start'));
+    controls.append(search, areaSelect, statusSelect, empSelect, sortSelect);
+
+    const summary = el('p', 'lead');
+    const { wrap, tbody } = makeTable(['補助金名', '対象地域', '従業員数', '補助上限額', '募集期間', '状況', '公式']);
+    const more = el('button', 'button secondary', 'もっと見る');
+    more.type = 'button';
+    let shown = 100;
+
+    const draw = () => {
+      const q = search.value.trim();
+      const filtered = data.rows.filter((row) => {
+        const title = row[1];
+        const institution = data.institutions[row[8]] ?? '';
+        if (q && !title.includes(q) && !institution.includes(q)) return false;
+        if (areaSelect.value && data.areas[row[2]] !== areaSelect.value) return false;
+        if (empSelect.value && data.employees[row[3]] !== empSelect.value) return false;
+        if (statusSelect.value && subsidyStatus(row, today) !== statusSelect.value) return false;
+        return true;
+      });
+      if (sortSelect.value === 'limit') {
+        filtered.sort((a, b) => (b[4] ?? 0) - (a[4] ?? 0));
+      } else if (sortSelect.value === 'start') {
+        filtered.sort((a, b) => (b[5] ?? '').localeCompare(a[5] ?? ''));
+      } else {
+        filtered.sort((a, b) => (a[6] ?? '9999').localeCompare(b[6] ?? '9999'));
+      }
+      summary.textContent = `該当 ${fmt.format(filtered.length)}件（全${fmt.format(data.rows.length)}件中）／ ${Math.min(shown, filtered.length)}件を表示`;
+      tbody.replaceChildren();
+      for (const row of filtered.slice(0, shown)) {
+        const tr = el('tr');
+        const titleCell = el('td');
+        titleCell.append(el('strong', '', row[1]));
+        const institution = data.institutions[row[8]] ?? '';
+        if (institution) titleCell.append(el('div', 'meta', `制度名：${institution}`));
+        if (row[7]) titleCell.append(el('div', 'meta', `管理番号：${row[7]}`));
+        const link = el('a', '', '公式で確認');
+        link.href = `https://www.jgrants-portal.go.jp/subsidy/${row[0]}`;
+        link.target = '_blank'; link.rel = 'noopener noreferrer';
+        const linkCell = el('td'); linkCell.append(link);
+        tr.append(titleCell,
+          el('td', '', data.areas[row[2]] ?? '未確認'),
+          el('td', '', data.employees[row[3]] ?? '未確認'),
+          el('td', 'num', row[4] && row[4] > 0 ? `${fmt.format(row[4])}円` : '未確認'),
+          el('td', '', `${row[5] ?? '未確認'} 〜 ${row[6] ?? '未確認'}`),
+          el('td', '', subsidyStatus(row, today)),
+          linkCell);
+        tbody.append(tr);
+      }
+      if (!filtered.length) {
+        const tr = el('tr');
+        const td = el('td', '', '該当する補助金がありません。条件を変えてください。');
+        td.colSpan = 7;
+        tr.append(td);
+        tbody.append(tr);
+      }
+      more.style.display = filtered.length > shown ? '' : 'none';
+    };
+    const reset = () => { shown = 100; draw(); };
+    search.addEventListener('input', reset);
+    for (const select of [areaSelect, statusSelect, empSelect, sortSelect]) {
+      select.addEventListener('change', reset);
+    }
+    more.addEventListener('click', () => { shown += 100; draw(); });
+    draw();
+    body.replaceChildren(controls, summary, wrap, more, metaBox(data.meta));
+  }).catch((error: unknown) => { body.replaceChildren(errorBox(error)); });
+}
+
+function renderRegions(): void {
+  const page = el('section', '');
+  page.append(el('h1', '', '地域経済分析（都道府県別経済統計）'), notice(),
+    el('p', '', 'e-Stat統計ダッシュボードの公表統計から、県民経済計算・経済センサスなどの都道府県別データを収録しています。指標と年を選ぶと47都道府県を値の大きい順に表示します。調査年・単位は指標ごとに異なり、古い最新年の指標はそのまま表示します（推計で補完しません）。'));
+  const body = el('div', '');
+  body.append(loadingBox('地域経済データを読み込んでいます…'));
+  page.append(body);
+  root.replaceChildren(page);
+
+  void fetchDataset<RegionalData>('regional').then((data) => {
+    const controls = el('div', 'controls');
+    const indicatorSelect = el('select', 'input');
+    indicatorSelect.setAttribute('aria-label', '指標');
+    data.indicators.forEach((ind, i) => {
+      indicatorSelect.append(new Option(`${ind.name}（${ind.unit || '単位なし'}）`, String(i)));
+    });
+    const yearSelect = el('select', 'input');
+    yearSelect.setAttribute('aria-label', '年');
+    const search = el('input', 'input');
+    search.placeholder = '都道府県名で検索';
+    search.setAttribute('aria-label', '都道府県名で検索');
+    controls.append(indicatorSelect, yearSelect, search);
+
+    const summary = el('p', 'lead');
+    const { wrap, tbody } = makeTable(['順位', '都道府県', '値', '単位', '対象年', '統計調査名']);
+
+    const yearsFor = (idx: number): number[] => {
+      const years = new Set<number>();
+      for (const row of data.rows) if (row[0] === idx) years.add(row[2]);
+      return [...years].sort((a, b) => b - a);
+    };
+    const fillYears = () => {
+      const idx = Number(indicatorSelect.value);
+      const ind = data.indicators[idx] as Indicator;
+      yearSelect.replaceChildren();
+      for (const year of yearsFor(idx)) {
+        yearSelect.append(new Option(`${year}${ind.cycle}`, String(year)));
+      }
+    };
+    const draw = () => {
+      const idx = Number(indicatorSelect.value);
+      const ind = data.indicators[idx] as Indicator;
+      const year = Number(yearSelect.value);
+      const q = search.value.trim();
+      const rows = data.rows
+        .filter((row) => row[0] === idx && row[2] === year)
+        .sort((a, b) => b[3] - a[3]);
+      summary.textContent = `${ind.name}：${year}${ind.cycle}の都道府県別データ ${rows.length}件（単位：${ind.unit || 'なし'}、出典統計：${ind.stat}）`;
+      tbody.replaceChildren();
+      rows.forEach((row, i) => {
+        const pref = data.prefectures[row[1]] ?? '未確認';
+        if (q && !pref.includes(q)) return;
+        const tr = el('tr');
+        tr.append(el('td', 'num', String(i + 1)), el('td', '', pref),
+          el('td', 'num', fmtValue(row[3])), el('td', '', ind.unit || '—'),
+          el('td', '', `${row[2]}${ind.cycle}`), el('td', '', ind.stat));
+        tbody.append(tr);
+      });
+      if (!tbody.children.length) {
+        const tr = el('tr');
+        const td = el('td', '', '該当するデータがありません（未取得の年・都道府県は表示しません）。');
+        td.colSpan = 6;
+        tr.append(td);
+        tbody.append(tr);
+      }
+    };
+    indicatorSelect.addEventListener('change', () => { fillYears(); draw(); });
+    yearSelect.addEventListener('change', draw);
+    search.addEventListener('input', draw);
+    fillYears();
+    draw();
+    body.replaceChildren(controls, summary, wrap, metaBox(data.meta));
+  }).catch((error: unknown) => { body.replaceChildren(errorBox(error)); });
+}
+
+function renderMarkets(): void {
+  const page = el('section', '');
+  page.append(el('h1', '', '金融情報（国債金利）'), notice(),
+    el('p', '', '財務省「国債金利情報」の日次データです。流通市場における固定利付国債の実勢価格に基づく主要年限ごとの半年複利利回り（単位：%）を表示します。投資商品の売買を推奨するものではありません。'));
+  const body = el('div', '');
+  body.append(loadingBox('国債金利データを読み込んでいます…'));
+  page.append(body);
+  root.replaceChildren(page);
+
+  void fetchDataset<JgbData>('jgb').then((data) => {
+    const latest = data.rows[data.rows.length - 1] as JgbRow;
+    const latestCard = el('div', 'card');
+    latestCard.append(el('h3', '', `最新の年限別利回り（${latest[0]}、単位：%）`));
+    const latestTable = makeTable(['年限', ...data.tenors.map((t) => `${t}年`)]);
+    const tr = el('tr');
+    tr.append(el('td', '', '利回り'));
+    for (let i = 0; i < data.tenors.length; i++) {
+      const value = latest[i + 1] as number | null;
+      tr.append(el('td', 'num', value === null || value === undefined ? '—' : value.toFixed(3)));
+    }
+    latestTable.tbody.append(tr);
+    latestCard.append(latestTable.wrap);
+
+    const controls = el('div', 'controls');
+    const search = el('input', 'input');
+    search.placeholder = '日付で検索（例：2026-12、2025）';
+    search.setAttribute('aria-label', '日付で検索');
+    const tenorSelect = el('select', 'input');
+    tenorSelect.setAttribute('aria-label', '年限');
+    tenorSelect.append(new Option('年限：すべて表示', '-1'));
+    data.tenors.forEach((tenor, i) => {
+      tenorSelect.append(new Option(`${tenor}年物だけ表示`, String(i)));
+    });
+    controls.append(search, tenorSelect);
+
+    const summary = el('p', 'lead');
+    const tableHost = el('div', '');
+    const more = el('button', 'button secondary', 'もっと見る');
+    more.type = 'button';
+    let shown = 60;
+
+    const draw = () => {
+      const q = search.value.trim();
+      const tenorIdx = Number(tenorSelect.value);
+      const filtered = data.rows.filter((row) => !q || row[0].includes(q)).slice().reverse();
+      summary.textContent = `該当 ${fmt.format(filtered.length)}件（全${fmt.format(data.rows.length)}件中）／ ${Math.min(shown, filtered.length)}件を表示（新しい順、単位：%）`;
+      const headers = tenorIdx >= 0
+        ? ['基準日', `${data.tenors[tenorIdx]}年`]
+        : ['基準日', ...data.tenors.map((t) => `${t}年`)];
+      const { wrap, tbody } = makeTable(headers);
+      for (const row of filtered.slice(0, shown)) {
+        const rowTr = el('tr');
+        rowTr.append(el('td', '', row[0]));
+        const indexes = tenorIdx >= 0 ? [tenorIdx] : data.tenors.map((_, i) => i);
+        for (const i of indexes) {
+          const value = row[i + 1] as number | null;
+          rowTr.append(el('td', 'num', value === null || value === undefined ? '—' : value.toFixed(3)));
+        }
+        tbody.append(rowTr);
+      }
+      if (!filtered.length) {
+        const emptyTr = el('tr');
+        const td = el('td', '', '該当する日付のデータがありません。');
+        td.colSpan = headers.length;
+        emptyTr.append(td);
+        tbody.append(emptyTr);
+      }
+      tableHost.replaceChildren(wrap);
+      more.style.display = filtered.length > shown ? '' : 'none';
+    };
+    search.addEventListener('input', () => { shown = 60; draw(); });
+    tenorSelect.addEventListener('change', () => { shown = 60; draw(); });
+    more.addEventListener('click', () => { shown += 120; draw(); });
+    draw();
+    body.replaceChildren(latestCard, controls, summary, tableHost, more, metaBox(data.meta));
+  }).catch((error: unknown) => { body.replaceChildren(errorBox(error)); });
 }
 
 function categorySearch(title: string, lead: string, items: string[], placeholder: string): void {
@@ -111,8 +487,8 @@ function categorySearch(title: string, lead: string, items: string[], placeholde
     const q = search.value.trim();
     for (const item of items.filter((i) => !q || i.includes(q))) {
       const card = el('article', 'card');
-      card.append(el('h3', '', item), el('p', '', '制度・市場情報：未取得（公式ページで確認）'),
-        el('p', 'meta', '出典・更新日時：未確認。終了した制度と募集中の制度を区別します。'));
+      card.append(el('h3', '', item), el('p', '', '制度の詳細：未取得（公式ページで確認）'),
+        el('p', 'meta', '出典・更新日時：未確認。利用条件が確認できる公式データが見つかり次第、実データとして収録します。'));
       list.append(card);
     }
     if (!list.children.length) list.append(el('p', '', '該当する項目がありません。'));
@@ -123,29 +499,6 @@ function categorySearch(title: string, lead: string, items: string[], placeholde
   search.addEventListener('input', draw);
   draw();
   page.append(search, list, sources);
-  root.replaceChildren(page);
-}
-
-function renderRegions(): void {
-  const page = el('section', '');
-  page.append(el('h1', '', '地域経済分析'), notice(),
-    el('p', '', '地域経済の比較は公表統計に基づいて行い、実測値・推計値・予測値を区別します。'));
-  const search = el('input', 'input');
-  search.placeholder = '都道府県名で検索';
-  search.setAttribute('aria-label', '都道府県名で検索');
-  const list = el('div', 'card-grid');
-  const draw = () => {
-    list.replaceChildren();
-    for (const pref of PREFECTURES.filter((p) => p.includes(search.value.trim()))) {
-      const card = el('article', 'card');
-      card.append(el('h3', '', pref), el('p', '', '企業数・雇用・産業構造などの経済情報：未取得（公式ページで確認）'));
-      list.append(card);
-    }
-    if (!list.children.length) list.append(el('p', '', '該当する都道府県がありません。'));
-  };
-  search.addEventListener('input', draw);
-  draw();
-  page.append(search, list);
   root.replaceChildren(page);
 }
 
@@ -225,25 +578,36 @@ function renderAi(): void {
 function renderSources(): void {
   const page = el('section', '');
   page.append(el('h1', '', 'データソース・更新状況'), notice(),
-    el('p', '', 'gBizINFO、法人番号公表サイト、Jグランツ、日本銀行などの公的情報を優先して調査します。利用規約・ライセンス・商用利用可否を確認してから利用します。'),
-    sourceCards());
+    el('p', '', '利用条件が確認できる公式・公開データだけを実データとして収録しています。利用条件が不明なデータは取り込まず、公式ページへのリンクに留めます。'));
+  const body = el('div', '');
+  body.append(loadingBox('データソース情報を読み込んでいます…'));
+  page.append(body, el('h2', '', '公式ページへの案内（未収録）'), sourceCards());
   root.replaceChildren(page);
+  void fetchData<MetaData>('meta').then((meta) => {
+    body.replaceChildren();
+    body.append(el('p', 'lead',
+      `実データ合計 ${fmt.format(meta.totalCount)}件（${meta.fetchedAt}取得）。静的データのため、最新情報は各公式ページで確認してください。`));
+    for (const ds of meta.datasets) {
+      body.append(el('h3', '', ds.label), metaBox(ds));
+    }
+  }).catch((error: unknown) => { body.replaceChildren(errorBox(error)); });
 }
 
 function renderAbout(): void {
   const page = el('section', '');
   page.append(el('h1', '', '運用方針'),
     el('p', 'lead', '開発・運用は完全無料です。有料API・従量課金・自動アップグレード・自動チャージは禁止し、無料枠を超えた場合は処理を停止します。'),
-    el('p', '', '投資助言・融資仲介・出資募集などの規制対象サービスは、法的要件を確認するまで実装しません。'),
-    el('p', '', '公開情報とAI推定情報を区別し、古い情報には注意表示を付けます。'));
+    el('p', '', '実データは、利用条件が確認できる公式・公開データ（Jグランツ補助金情報取得API、e-Stat統計ダッシュボードWebAPI、財務省「国債金利情報」CSV）から取得し、出典・取得日・対象期間・利用条件を表示します。未確認・未取得の項目はそのまま表示し、数値を推測で補完しません。'),
+    el('p', '', '補助金の採択・融資の承認を保証する表現や、投資商品の売買推奨はしません。投資助言・融資仲介・出資募集などの規制対象サービスは、法的要件を確認するまで実装しません。'),
+    el('p', '', '公開情報とAI推定情報を区別し、古い情報には取得日・対象年を表示します。'));
   root.replaceChildren(page);
 }
 
 function route(): void {
   const hash = location.hash;
-  if (hash.startsWith('#/subsidies')) categorySearch('補助金・助成金検索', '申請条件・対象者・補助率・上限額・公募期間は公式情報で確認してください。', SUBSIDIES, '支援制度で検索（例：創業）');
-  else if (hash.startsWith('#/funding')) categorySearch('資金調達情報', '資金調達方法の特徴・利用条件・必要書類・公式窓口を整理します。', FUNDING, '資金調達で検索（例：融資）');
-  else if (hash.startsWith('#/markets')) categorySearch('金融情報・金融市場分析', 'リアルタイムデータが無料で利用できない場合は、公式の公開統計や定期更新データを優先します。', MARKETS, '金融情報で検索（例：金利）');
+  if (hash.startsWith('#/subsidies')) renderSubsidies();
+  else if (hash.startsWith('#/funding')) categorySearch('資金調達情報', '資金調達方法の特徴・利用条件・必要書類・公式窓口を整理します。制度の詳細は公式ページで確認してください。', FUNDING, '資金調達で検索（例：融資）');
+  else if (hash.startsWith('#/markets')) renderMarkets();
   else if (hash.startsWith('#/regions')) renderRegions();
   else if (hash.startsWith('#/bookmarks')) renderBookmarks();
   else if (hash.startsWith('#/ai')) renderAi();
