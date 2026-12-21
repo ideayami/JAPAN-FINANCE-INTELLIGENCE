@@ -112,3 +112,10 @@ test('締切カレンダー・地域比較・利回り変化がある', () => {
   assert.match(main, /subsidyAreaMatches/);
   assert.match(main, /全国対象を含む/);
 });
+
+test('出典付きCSV保存と前回との差がある', () => {
+  assert.match(main, /絞り込み結果をCSVで保存（出典付き）/);
+  assert.match(main, /表示中の指標をCSVで保存（出典付き）/);
+  assert.match(main, /前回との差（計算値）/);
+  assert.match(main, /採択を保証するものではありません。申請前に公式の公募要領で確認/);
+});

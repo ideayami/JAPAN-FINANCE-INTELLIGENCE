@@ -105,6 +105,16 @@ function shortArea(area: string): string {
   return area.length > 42 ? `${area.slice(0, 42)}…` : area;
 }
 
+function downloadCsv(filename: string, headers: string[], rows: Array<Array<string | number | null>>, sourceNote: string): void {
+  const esc = (v: string | number | null) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const lines = [`# ${sourceNote}`, headers.map(esc).join(','), ...rows.map((r) => r.map(esc).join(','))];
+  const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename; a.click();
+  URL.revokeObjectURL(url);
+}
+
 app.innerHTML = `
   <header class="site-header">
     <div class="site-header-inner">
@@ -299,7 +309,19 @@ function renderSubsidies(): void {
     const { wrap, tbody } = makeTable(['補助金名', '対象地域', '従業員数', '補助上限額', '募集期間', '状況', '公式']);
     const more = el('button', 'button secondary', 'もっと見る');
     more.type = 'button';
+    const csvButton = el('button', 'button secondary', '絞り込み結果をCSVで保存（出典付き）');
+    csvButton.type = 'button';
     let shown = 100;
+    let currentFiltered: SubsidyRow[] = [];
+    csvButton.addEventListener('click', () => {
+      downloadCsv(`subsidies-${todayString()}.csv`,
+        ['補助金名', '制度名', '対象地域', '従業員数', '補助上限額（円）', '募集開始日', '募集終了日', '状況', '公式URL'],
+        currentFiltered.map((row) => [row[1], data.institutions[row[8]] ?? '', data.areas[row[2]] ?? '未確認',
+          data.employees[row[3]] ?? '未確認', row[4] && row[4] > 0 ? row[4] : '未確認',
+          row[5] ?? '未確認', row[6] ?? '未確認', subsidyStatus(row, today),
+          `https://www.jgrants-portal.go.jp/subsidy/${row[0]}`]),
+        `${data.meta.source}／取得日：${data.meta.fetchedAt}／採択を保証するものではありません。申請前に公式の公募要領で確認してください。`);
+    });
 
     const draw = () => {
       const q = search.value.trim();
@@ -319,6 +341,7 @@ function renderSubsidies(): void {
       } else {
         filtered.sort((a, b) => (a[6] ?? '9999').localeCompare(b[6] ?? '9999'));
       }
+      currentFiltered = filtered;
       summary.textContent = `該当 ${fmt.format(filtered.length)}件（全${fmt.format(data.rows.length)}件中）／ ${Math.min(shown, filtered.length)}件を表示`;
       tbody.replaceChildren();
       for (const row of filtered.slice(0, shown)) {
@@ -357,7 +380,7 @@ function renderSubsidies(): void {
     }
     more.addEventListener('click', () => { shown += 100; draw(); });
     draw();
-    body.replaceChildren(controls, summary, wrap, more, metaBox(data.meta));
+    body.replaceChildren(controls, summary, csvButton, wrap, more, metaBox(data.meta));
   }).catch((error: unknown) => { body.replaceChildren(errorBox(error)); });
 }
 
@@ -653,10 +676,24 @@ function renderNational(): void {
     controls.append(indicatorSelect, search);
 
     const summary = el('p', 'lead');
-    const { wrap, tbody } = makeTable(['対象期間', '値', '単位', '周期', '統計調査名']);
+    const { wrap, tbody } = makeTable(['対象期間', '値', '前回との差（計算値）', '単位', '周期', '統計調査名']);
     const more = el('button', 'button secondary', 'もっと見る');
     more.type = 'button';
+    const csvButton = el('button', 'button secondary', '表示中の指標をCSVで保存（出典付き）');
+    csvButton.type = 'button';
     let shown = 60;
+    let currentRows: NationalRow[] = [];
+    let currentInd: Indicator | null = null;
+    csvButton.addEventListener('click', () => {
+      if (!currentInd) return;
+      const ind = currentInd;
+      const series = data.rows.filter((row) => row[0] === data.indicators.indexOf(ind));
+      const prevOf = new Map(series.map((row, i) => [row[1], i > 0 ? (series[i - 1] as NationalRow)[2] : null]));
+      downloadCsv(`national-indicator-${todayString()}.csv`,
+        ['指標名', '対象期間', '値', '前回との差（計算値）', '単位', '周期', '統計調査名'],
+        currentRows.map((row) => { const prev = prevOf.get(row[1]); return [ind.name, row[1], row[2], prev === null || prev === undefined ? '' : Math.round((row[2] - prev) * 1000) / 1000, ind.unit, ind.cycle, ind.stat]; }),
+        `${data.meta.source}／取得日：${data.meta.fetchedAt}／前回との差は公表値からの計算値です。投資商品の売買を推奨するものではありません。`);
+    });
 
     const draw = () => {
       const idx = Number(indicatorSelect.value);
@@ -665,21 +702,26 @@ function renderNational(): void {
       const rows = data.rows
         .filter((row) => row[0] === idx && (!q || row[1].includes(q)))
         .slice().reverse();
-      const latest = data.rows.filter((row) => row[0] === idx).at(-1);
+      const series = data.rows.filter((row) => row[0] === idx);
+      const prevOf = new Map(series.map((row, i) => [row[1], i > 0 ? (series[i - 1] as NationalRow)[2] : null]));
+      currentRows = rows; currentInd = ind;
+      const latest = series.at(-1);
       summary.textContent = latest
         ? `${ind.name}：最新は${latest[1]}の${fmtValue(latest[2])}${ind.unit}（出典統計：${ind.stat}）／ 該当${fmt.format(rows.length)}件中${Math.min(shown, rows.length)}件を表示（新しい順）`
         : `${ind.name}：データ未取得`;
       tbody.replaceChildren();
       for (const row of rows.slice(0, shown)) {
         const tr = el('tr');
-        tr.append(el('td', '', row[1]), el('td', 'num', fmtValue(row[2])),
+        const prev = prevOf.get(row[1]);
+        const diff = prev === null || prev === undefined ? '—' : `${row[2] - prev >= 0 ? '+' : ''}${fmtValue(Math.round((row[2] - prev) * 1000) / 1000)}`;
+        tr.append(el('td', '', row[1]), el('td', 'num', fmtValue(row[2])), el('td', 'num', diff),
           el('td', '', ind.unit || '—'), el('td', '', ind.cycle), el('td', '', ind.stat));
         tbody.append(tr);
       }
       if (!rows.length) {
         const tr = el('tr');
         const td = el('td', '', '該当する期間のデータがありません（未取得の期間は表示しません）。');
-        td.colSpan = 5;
+        td.colSpan = 6;
         tr.append(td);
         tbody.append(tr);
       }
@@ -689,7 +731,7 @@ function renderNational(): void {
     search.addEventListener('input', () => { shown = 60; draw(); });
     more.addEventListener('click', () => { shown += 120; draw(); });
     draw();
-    body.replaceChildren(controls, summary, wrap, more, metaBox(data.meta));
+    body.replaceChildren(controls, summary, csvButton, wrap, more, metaBox(data.meta));
   }).catch((error: unknown) => { body.replaceChildren(errorBox(error)); });
 }
 
