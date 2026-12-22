@@ -119,3 +119,14 @@ test('出典付きCSV保存と前回との差がある', () => {
   assert.match(main, /前回との差（計算値）/);
   assert.match(main, /採択を保証するものではありません。申請前に公式の公募要領で確認/);
 });
+
+test('資金調達比較・前年同期間比・締切保存がある', () => {
+  assert.match(main, /資金調達の比較表/);
+  assert.match(main, /特定の調達方法を推奨するものではありません/);
+  assert.match(main, /種類：すべて/);
+  assert.match(main, /前年同期間との差・率（計算値）/);
+  assert.match(main, /前年同期間の公表値がない場合は未取得/);
+  assert.match(main, /締切をカレンダー形式（\.ics）で保存/);
+  assert.match(main, /BEGIN:VCALENDAR/);
+  assert.match(main, /補助金締切：/);
+});

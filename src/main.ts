@@ -3,19 +3,19 @@ import './style.css';
 const app = document.querySelector<HTMLDivElement>('#app');
 if (!app) throw new Error('#app が見つかりません');
 
-interface FundingItem { name: string; summary: string; source: string; url: string }
+interface FundingItem { name: string; kind: string; repay: string; check: string; summary: string; source: string; url: string }
 // 各カテゴリは公式ページで内容を確認済み（確認日：2026-12-20）。条件は改定されるため最新は公式ページで確認すること。
 const FUNDING: FundingItem[] = [
-  { name: '創業資金', summary: '日本政策金融公庫「新規開業・スタートアップ支援資金」は、新たに事業を始める方または事業開始後おおむね7年以内の方を対象に、設備資金と運転資金を融資する制度です。融資限度額は7,200万円、返済期間は設備資金20年以内・運転資金10年以内（据置期間は各5年以内）と公表されています。審査の結果、希望に沿えない場合があることも明記されています。', source: '日本政策金融公庫「新規開業・スタートアップ支援資金」', url: 'https://www.jfc.go.jp/n/finance/search/01_sinkikaigyou_m.html' },
-  { name: '銀行融資', summary: '金融機関は、借り手の状況をきめ細かく把握し、円滑な資金供給や貸付けの条件変更等に努めることが求められています（金融庁の監督指針）。借入れや返済で取引金融機関との間に困りごとがある場合は、財務局・財務事務所の「中小企業等金融円滑化相談窓口」や、経済産業局の「経営改善・資金繰り相談窓口」へ相談できます。融資の可否・条件は各金融機関の審査によります。', source: '金融庁「中小・地域金融機関向けの総合的な監督指針」', url: 'https://www.fsa.go.jp/common/law/guide/chusho/02d.html' },
-  { name: '公的融資制度', summary: '日本政策金融公庫の中小企業事業は、中小企業者への長期資金を主に取り扱い、短期の運転資金は取り扱っていません。目的別の制度として、省力化支援資金、スタートアップ支援資金、BCP資金、中小企業経営力強化資金、事業承継・集約・活性化支援資金などが公式ページに掲載されています。制度ごとに限度額・利率・返済期間が異なります。', source: '日本政策金融公庫「事業資金 中小企業の方【中小企業事業】」', url: 'https://www.jfc.go.jp/n/finance/search/index_c.html' },
-  { name: '信用保証制度', summary: '中小企業が金融機関から融資を受ける際、信用保証協会が債務保証をする制度です。窓口は金融機関、または各都道府県等の信用保証協会です。創業関連保証は事業を営む前でも利用でき、信用保証協会による100％保証で最大3,500万円の資金調達が可能と経済産業省が公表しています。', source: '中小企業庁「信用保証協会について」／経済産業省「創業期に利用可能な信用保証制度について」', url: 'https://www.chusho.meti.go.jp/faq/faq/faq20_hoshou.html' },
-  { name: 'ベンチャーキャピタル', summary: 'ベンチャーキャピタルは、成長が見込まれる企業へ出資する投資会社です。中小企業基盤整備機構は「起業支援ファンド」などのファンド出資事業を通じて、ベンチャーキャピタル等が運営するファンドへ出資し、国内のリスクマネー供給を後押ししています（2026年10月21日にも起業支援ファンドへの出資公表があります）。企業が直接受けるのは各ファンドからの投資で、投資可否は各ファンドの判断によります。', source: '中小企業基盤整備機構「起業支援ファンド」公表資料', url: 'https://www.smrj.go.jp/sme/funding/fund/news/fbrion0000001zma-att/qsktgp000000emup.pdf' },
-  { name: 'エンジェル投資家', summary: 'エンジェル投資家は、創業期の企業へ個人で出資する投資家です。エンジェル税制は、スタートアップへ投資を行った個人投資家に対して税制上の優遇措置を行う制度で、起業特例・優遇措置A・優遇措置Bなどがあります。利用には、スタートアップが都道府県等へ確認申請を行い、交付された確認書を投資家が確定申告で提出する手続きが必要です。', source: '経済産業省「エンジェル税制」', url: 'https://www.meti.go.jp/policy/newbusiness/angeltax/index.html' },
-  { name: 'クラウドファンディング', summary: '株式投資型クラウドファンディングは、新規・成長企業がインターネットを通じて多くの人から少額ずつ資金を集める仕組みで、2015年に導入されました。日本証券業協会の2025年2月の規則改正資料では、発行総額上限の引上げ（1億円から5億円）と、投資上限の柔軟化（50万円、または年収・純資産に応じた設定で上限200万円）が示されています。取り扱う業者は金融商品取引業者としての登録と協会規則の遵守が必要です。', source: '日本証券業協会「株式投資型クラウドファンディング業務に関する規則の一部改正について」（2025年2月25日）', url: 'https://www.jsda.or.jp/about/public/kekka/files/20250225_cf_PCkekka_sankou.pdf' },
-  { name: '地域金融機関', summary: '地域金融機関には、地域密着型金融の担い手として、資金供給者としての役割だけでなく、顧客企業へのコンサルティング機能の発揮や、地域経済の活性化への貢献が期待されています（金融庁の監督指針）。地域の中小企業等の経営改善・事業再生支援も、資金繰り支援にとどまらず実情に応じて行うことが求められています。', source: '金融庁「中小・地域金融機関向けの総合的な監督指針」', url: 'https://www.fsa.go.jp/common/law/guide/chusho/02d.html' },
-  { name: '事業承継資金', summary: '日本政策金融公庫「事業承継・集約・活性化支援資金」（中小企業事業）は、事業の譲渡、株式の譲渡、合併などにより事業や企業を承継・集約する中小企業者の資金調達を支援する制度です。直接貸付の融資限度額は14億4千万円、返済期間は設備資金20年以内・運転資金10年以内（据置期間は各5年以内）と公表されています。申込みは日本公庫各支店の中小企業事業の窓口です。', source: '日本政策金融公庫「事業承継・集約・活性化支援資金」', url: 'https://www.jfc.go.jp/n/finance/search/jigyoukeisyou_t.html' },
-  { name: '設備投資資金', summary: '設備投資の支援策の一例として「中小企業省力化投資補助金（一般型）」があります。人手不足に悩む中小企業等が、IoT・ロボット等の人手不足解消に効果があるデジタル技術等を活用した設備を導入する経費の一部を補助する制度で、補助上限額は従業員数に応じて750万円から8,000万円（条件により最大1億円）、補助率は中小企業1/2などが公表されています。申請にはGビズIDプライムアカウントが必要です。公募時期・要件は公式ページで確認してください。', source: '中小企業省力化投資補助金（一般型）公式ページ', url: 'https://shoryokuka.smrj.go.jp/ippan/' },
+  { name: '創業資金', kind: '融資', repay: '返済あり（設備資金20年以内・運転資金10年以内、据置各5年以内と公表）', check: '日本政策金融公庫の審査', summary: '日本政策金融公庫「新規開業・スタートアップ支援資金」は、新たに事業を始める方または事業開始後おおむね7年以内の方を対象に、設備資金と運転資金を融資する制度です。融資限度額は7,200万円、返済期間は設備資金20年以内・運転資金10年以内（据置期間は各5年以内）と公表されています。審査の結果、希望に沿えない場合があることも明記されています。', source: '日本政策金融公庫「新規開業・スタートアップ支援資金」', url: 'https://www.jfc.go.jp/n/finance/search/01_sinkikaigyou_m.html' },
+  { name: '銀行融資', kind: '融資', repay: '返済あり（期間・条件は各金融機関と契約による）', check: '各金融機関の審査', summary: '金融機関は、借り手の状況をきめ細かく把握し、円滑な資金供給や貸付けの条件変更等に努めることが求められています（金融庁の監督指針）。借入れや返済で取引金融機関との間に困りごとがある場合は、財務局・財務事務所の「中小企業等金融円滑化相談窓口」や、経済産業局の「経営改善・資金繰り相談窓口」へ相談できます。融資の可否・条件は各金融機関の審査によります。', source: '金融庁「中小・地域金融機関向けの総合的な監督指針」', url: 'https://www.fsa.go.jp/common/law/guide/chusho/02d.html' },
+  { name: '公的融資制度', kind: '融資', repay: '返済あり（制度ごとに限度額・利率・返済期間が異なる）', check: '日本政策金融公庫の審査', summary: '日本政策金融公庫の中小企業事業は、中小企業者への長期資金を主に取り扱い、短期の運転資金は取り扱っていません。目的別の制度として、省力化支援資金、スタートアップ支援資金、BCP資金、中小企業経営力強化資金、事業承継・集約・活性化支援資金などが公式ページに掲載されています。制度ごとに限度額・利率・返済期間が異なります。', source: '日本政策金融公庫「事業資金 中小企業の方【中小企業事業】」', url: 'https://www.jfc.go.jp/n/finance/search/index_c.html' },
+  { name: '信用保証制度', kind: '保証', repay: '保証付き融資自体は返済あり（保証は債務の保証）', check: '金融機関・信用保証協会の審査', summary: '中小企業が金融機関から融資を受ける際、信用保証協会が債務保証をする制度です。窓口は金融機関、または各都道府県等の信用保証協会です。創業関連保証は事業を営む前でも利用でき、信用保証協会による100％保証で最大3,500万円の資金調達が可能と経済産業省が公表しています。', source: '中小企業庁「信用保証協会について」／経済産業省「創業期に利用可能な信用保証制度について」', url: 'https://www.chusho.meti.go.jp/faq/faq/faq20_hoshou.html' },
+  { name: 'ベンチャーキャピタル', kind: '出資', repay: '出資のため融資のような返済義務は原則なし（条件は各ファンドによる）', check: '各ファンドの投資判断', summary: 'ベンチャーキャピタルは、成長が見込まれる企業へ出資する投資会社です。中小企業基盤整備機構は「起業支援ファンド」などのファンド出資事業を通じて、ベンチャーキャピタル等が運営するファンドへ出資し、国内のリスクマネー供給を後押ししています（2026年10月21日にも起業支援ファンドへの出資公表があります）。企業が直接受けるのは各ファンドからの投資で、投資可否は各ファンドの判断によります。', source: '中小企業基盤整備機構「起業支援ファンド」公表資料', url: 'https://www.smrj.go.jp/sme/funding/fund/news/fbrion0000001zma-att/qsktgp000000emup.pdf' },
+  { name: 'エンジェル投資家', kind: '出資', repay: '出資のため融資のような返済義務は原則なし（税制利用には確認申請等の手続き）', check: '個人投資家の投資判断', summary: 'エンジェル投資家は、創業期の企業へ個人で出資する投資家です。エンジェル税制は、スタートアップへ投資を行った個人投資家に対して税制上の優遇措置を行う制度で、起業特例・優遇措置A・優遇措置Bなどがあります。利用には、スタートアップが都道府県等へ確認申請を行い、交付された確認書を投資家が確定申告で提出する手続きが必要です。', source: '経済産業省「エンジェル税制」', url: 'https://www.meti.go.jp/policy/newbusiness/angeltax/index.html' },
+  { name: 'クラウドファンディング', kind: '出資', repay: '株式投資型は出資のため融資のような返済義務は原則なし（発行・投資上限あり）', check: '取扱業者・投資家の判断', summary: '株式投資型クラウドファンディングは、新規・成長企業がインターネットを通じて多くの人から少額ずつ資金を集める仕組みで、2015年に導入されました。日本証券業協会の2025年2月の規則改正資料では、発行総額上限の引上げ（1億円から5億円）と、投資上限の柔軟化（50万円、または年収・純資産に応じた設定で上限200万円）が示されています。取り扱う業者は金融商品取引業者としての登録と協会規則の遵守が必要です。', source: '日本証券業協会「株式投資型クラウドファンディング業務に関する規則の一部改正について」（2025年2月25日）', url: 'https://www.jsda.or.jp/about/public/kekka/files/20250225_cf_PCkekka_sankou.pdf' },
+  { name: '地域金融機関', kind: '融資・相談', repay: '融資を受ける場合は返済あり（条件は各機関による）', check: '各地域金融機関の審査・相談', summary: '地域金融機関には、地域密着型金融の担い手として、資金供給者としての役割だけでなく、顧客企業へのコンサルティング機能の発揮や、地域経済の活性化への貢献が期待されています（金融庁の監督指針）。地域の中小企業等の経営改善・事業再生支援も、資金繰り支援にとどまらず実情に応じて行うことが求められています。', source: '金融庁「中小・地域金融機関向けの総合的な監督指針」', url: 'https://www.fsa.go.jp/common/law/guide/chusho/02d.html' },
+  { name: '事業承継資金', kind: '融資', repay: '返済あり（設備資金20年以内・運転資金10年以内、据置各5年以内と公表）', check: '日本政策金融公庫の審査', summary: '日本政策金融公庫「事業承継・集約・活性化支援資金」（中小企業事業）は、事業の譲渡、株式の譲渡、合併などにより事業や企業を承継・集約する中小企業者の資金調達を支援する制度です。直接貸付の融資限度額は14億4千万円、返済期間は設備資金20年以内・運転資金10年以内（据置期間は各5年以内）と公表されています。申込みは日本公庫各支店の中小企業事業の窓口です。', source: '日本政策金融公庫「事業承継・集約・活性化支援資金」', url: 'https://www.jfc.go.jp/n/finance/search/jigyoukeisyou_t.html' },
+  { name: '設備投資資金', kind: '補助金', repay: '補助金は返済なし（対象経費の一部補助で自己負担と公募条件あり）', check: '公募審査（GビズIDプライム等が必要）', summary: '設備投資の支援策の一例として「中小企業省力化投資補助金（一般型）」があります。人手不足に悩む中小企業等が、IoT・ロボット等の人手不足解消に効果があるデジタル技術等を活用した設備を導入する経費の一部を補助する制度で、補助上限額は従業員数に応じて750万円から8,000万円（条件により最大1億円）、補助率は中小企業1/2などが公表されています。申請にはGビズIDプライムアカウントが必要です。公募時期・要件は公式ページで確認してください。', source: '中小企業省力化投資補助金（一般型）公式ページ', url: 'https://shoryokuka.smrj.go.jp/ippan/' },
 ];
 
 const SOURCES = [
@@ -241,8 +241,8 @@ function renderHome(): void {
   const grid = el('div', 'card-grid');
   const cards: Array<[string, string, string]> = [
     ['補助金・助成金検索', 'Jグランツ登録の補助金・助成金を対象地域・従業員数・募集状況で検索', '#/subsidies'],
-    ['補助金締切カレンダー', '募集中の補助金を締切が近い順に表示し、7日・30日以内の締切と月別件数を確認', '#/deadlines'],
-    ['資金調達情報', '融資・投資・創業資金の案内（制度詳細は公式ページで確認）', '#/funding'],
+    ['補助金締切カレンダー', '募集中の補助金を締切が近い順に表示し、絞り込み結果をCSV・カレンダー形式で保存', '#/deadlines'],
+    ['資金調達情報', '融資・出資・保証・補助金の比較表と公式案内（制度詳細は公式ページで確認）', '#/funding'],
     ['金融情報', '財務省「国債金利情報」の日次利回り（年限別）', '#/markets'],
     ['全国金融指標', 'マネーストック・銀行貸出・為替・消費者物価・GDPの月次・四半期推移', '#/national'],
     ['地域経済分析', '47都道府県の経済統計と金融・保険統計（県民経済計算・経済センサス等）', '#/regions'],
@@ -445,7 +445,42 @@ function renderDeadlines(): void {
     const { wrap, tbody } = makeTable(['締切日', '残り日数', '補助金名', '対象地域', '補助上限額', '公式']);
     const more = el('button', 'button secondary', 'もっと見る');
     more.type = 'button';
+    const csvButton = el('button', 'button secondary', '絞り込み結果をCSVで保存（出典付き）');
+    csvButton.type = 'button';
+    const icsButton = el('button', 'button secondary', '締切をカレンダー形式（.ics）で保存');
+    icsButton.type = 'button';
     let shown = 100;
+    let currentFiltered: SubsidyRow[] = [];
+    csvButton.addEventListener('click', () => {
+      downloadCsv(`subsidy-deadlines-${todayString()}.csv`,
+        ['締切日', '残り日数（計算値）', '補助金名', '制度名', '対象地域', '補助上限額（円）', '公式URL'],
+        currentFiltered.map((row) => [row[6] ?? '未確認', row[6] ? daysUntil(row[6], today) : '未確認', row[1],
+          data.institutions[row[8]] ?? '', data.areas[row[2]] ?? '未確認',
+          row[4] && row[4] > 0 ? row[4] : '未確認', `https://www.jgrants-portal.go.jp/subsidy/${row[0]}`]),
+        `${data.meta.source}／取得日：${data.meta.fetchedAt}／残り日数は閲覧日基準の計算値です。採択を保証するものではありません。締切時刻・必着等の条件は公式の公募要領で確認してください。`);
+    });
+    icsButton.addEventListener('click', () => {
+      const escIcs = (v: string) => v.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+      const fold = (line: string) => line.match(/.{1,40}/g)?.join('\r\n ') ?? line;
+      const stamp = today.replace(/-/g, '');
+      const events = currentFiltered.filter((row) => row[6]).map((row) => {
+        const end = row[6] as string;
+        const next = new Date(`${end}T00:00:00Z`);
+        next.setUTCDate(next.getUTCDate() + 1);
+        return ['BEGIN:VEVENT', `UID:${row[0]}@japan-finance-intelligence`, `DTSTAMP:${stamp}T000000Z`,
+          `DTSTART;VALUE=DATE:${end.replace(/-/g, '')}`,
+          `DTEND;VALUE=DATE:${next.toISOString().slice(0, 10).replace(/-/g, '')}`,
+          fold(`SUMMARY:${escIcs(`補助金締切：${row[1]}`)}`),
+          fold(`DESCRIPTION:${escIcs(`公式で確認：https://www.jgrants-portal.go.jp/subsidy/${row[0]}（取得日：${data.meta.fetchedAt}。採択を保証するものではありません。締切時刻・必着等の条件は公式の公募要領で確認してください。）`)}`),
+          'END:VEVENT'].join('\r\n');
+      });
+      const blob = new Blob([['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//JAPAN FINANCE INTELLIGENCE//Deadlines//JA', ...events, 'END:VCALENDAR'].join('\r\n')],
+        { type: 'text/calendar;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = `subsidy-deadlines-${todayString()}.ics`; a.click();
+      URL.revokeObjectURL(url);
+    });
     const draw = () => {
       const q = search.value.trim();
       const horizon = horizonSelect.value ? Number(horizonSelect.value) : null;
@@ -456,6 +491,7 @@ function renderDeadlines(): void {
         if (horizon !== null && daysUntil(row[6] as string, today) > horizon) return false;
         return true;
       });
+      currentFiltered = filtered;
       summary.textContent = `募集中 ${fmt.format(filtered.length)}件（締切が近い順）／ ${Math.min(shown, filtered.length)}件を表示`;
       tbody.replaceChildren();
       for (const row of filtered.slice(0, shown)) {
@@ -494,7 +530,7 @@ function renderDeadlines(): void {
     draw();
 
     const parts: HTMLElement[] = [stats, el('h2', '', '締切月別の件数（募集中）'), monthTable.wrap,
-      el('h2', '', '締切が近い順'), controls, summary, wrap, more];
+      el('h2', '', '締切が近い順'), controls, summary, csvButton, icsButton, wrap, more];
     if (upcoming.length) {
       const upTable = makeTable(['開始日', '補助金名', '対象地域', '募集終了日', '公式']);
       for (const row of upcoming.slice(0, 50)) {
@@ -676,7 +712,7 @@ function renderNational(): void {
     controls.append(indicatorSelect, search);
 
     const summary = el('p', 'lead');
-    const { wrap, tbody } = makeTable(['対象期間', '値', '前回との差（計算値）', '単位', '周期', '統計調査名']);
+    const { wrap, tbody } = makeTable(['対象期間', '値', '前回との差（計算値）', '前年同期間との差・率（計算値）', '単位', '周期', '統計調査名']);
     const more = el('button', 'button secondary', 'もっと見る');
     more.type = 'button';
     const csvButton = el('button', 'button secondary', '表示中の指標をCSVで保存（出典付き）');
@@ -689,10 +725,12 @@ function renderNational(): void {
       const ind = currentInd;
       const series = data.rows.filter((row) => row[0] === data.indicators.indexOf(ind));
       const prevOf = new Map(series.map((row, i) => [row[1], i > 0 ? (series[i - 1] as NationalRow)[2] : null]));
+      const byPeriod = new Map(series.map((row) => [row[1], row[2]]));
+      const yearAgo = (period: string) => byPeriod.get(`${Number(period.slice(0, 4)) - 1}${period.slice(4)}`);
       downloadCsv(`national-indicator-${todayString()}.csv`,
-        ['指標名', '対象期間', '値', '前回との差（計算値）', '単位', '周期', '統計調査名'],
-        currentRows.map((row) => { const prev = prevOf.get(row[1]); return [ind.name, row[1], row[2], prev === null || prev === undefined ? '' : Math.round((row[2] - prev) * 1000) / 1000, ind.unit, ind.cycle, ind.stat]; }),
-        `${data.meta.source}／取得日：${data.meta.fetchedAt}／前回との差は公表値からの計算値です。投資商品の売買を推奨するものではありません。`);
+        ['指標名', '対象期間', '値', '前回との差（計算値）', '前年同期間との差（計算値）', '前年同期間比（%・計算値）', '単位', '周期', '統計調査名'],
+        currentRows.map((row) => { const prev = prevOf.get(row[1]); const ya = yearAgo(row[1]); return [ind.name, row[1], row[2], prev === null || prev === undefined ? '' : Math.round((row[2] - prev) * 1000) / 1000, ya === undefined ? '未取得' : Math.round((row[2] - ya) * 1000) / 1000, ya === undefined || ya === 0 ? '未取得' : Math.round(((row[2] - ya) / Math.abs(ya)) * 10000) / 100, ind.unit, ind.cycle, ind.stat]; }),
+        `${data.meta.source}／取得日：${data.meta.fetchedAt}／前回との差・前年同期間との差と率は公表値からの計算値です。前年同期間の公表値がない場合は未取得と表示します。投資商品の売買を推奨するものではありません。`);
     });
 
     const draw = () => {
@@ -704,6 +742,7 @@ function renderNational(): void {
         .slice().reverse();
       const series = data.rows.filter((row) => row[0] === idx);
       const prevOf = new Map(series.map((row, i) => [row[1], i > 0 ? (series[i - 1] as NationalRow)[2] : null]));
+      const byPeriod = new Map(series.map((row) => [row[1], row[2]]));
       currentRows = rows; currentInd = ind;
       const latest = series.at(-1);
       summary.textContent = latest
@@ -714,14 +753,20 @@ function renderNational(): void {
         const tr = el('tr');
         const prev = prevOf.get(row[1]);
         const diff = prev === null || prev === undefined ? '—' : `${row[2] - prev >= 0 ? '+' : ''}${fmtValue(Math.round((row[2] - prev) * 1000) / 1000)}`;
+        const ya = byPeriod.get(`${Number(row[1].slice(0, 4)) - 1}${row[1].slice(4)}`);
+        const yoy = ya === undefined ? '未取得'
+          : `${row[2] - ya >= 0 ? '+' : ''}${fmtValue(Math.round((row[2] - ya) * 1000) / 1000)}`
+            + (ya === 0 ? '（率は分母が0のため表示しません）'
+              : `（${row[2] - ya >= 0 ? '+' : ''}${fmtValue(Math.round(((row[2] - ya) / Math.abs(ya)) * 10000) / 100)}%）`);
         tr.append(el('td', '', row[1]), el('td', 'num', fmtValue(row[2])), el('td', 'num', diff),
+          el('td', 'num', yoy),
           el('td', '', ind.unit || '—'), el('td', '', ind.cycle), el('td', '', ind.stat));
         tbody.append(tr);
       }
       if (!rows.length) {
         const tr = el('tr');
         const td = el('td', '', '該当する期間のデータがありません（未取得の期間は表示しません）。');
-        td.colSpan = 6;
+        td.colSpan = 7;
         tr.append(td);
         tbody.append(tr);
       }
@@ -856,34 +901,67 @@ function renderMarkets(): void {
   }).catch((error: unknown) => { body.replaceChildren(errorBox(error)); });
 }
 
-function categorySearch(title: string, lead: string, items: FundingItem[], placeholder: string): void {
+function renderFunding(): void {
   const page = el('section', '');
-  page.append(el('h1', '', title), notice(), el('p', '', lead));
+  page.append(el('h1', '', '資金調達情報'), notice(),
+    el('p', '', '融資・出資・保証・補助金の違いを比較し、制度の詳細は公式ページで確認できるように整理します。比較表は一般的な整理で、特定の調達方法を推奨するものではありません。融資の承認や補助金の採択を保証しません。'));
+  const controls = el('div', 'controls');
   const search = el('input', 'input');
-  search.placeholder = placeholder;
-  search.setAttribute('aria-label', placeholder);
+  search.placeholder = '資金調達で検索（例：融資）';
+  search.setAttribute('aria-label', '資金調達で検索');
+  const kindSelect = el('select', 'input');
+  kindSelect.setAttribute('aria-label', '調達の種類');
+  kindSelect.append(new Option('種類：すべて', ''));
+  for (const kind of [...new Set(FUNDING.map((item) => item.kind))]) {
+    kindSelect.append(new Option(`種類：${kind}`, kind));
+  }
+  controls.append(search, kindSelect);
+  const summary = el('p', 'lead');
+  const compare = makeTable(['名称', '種類', '返済・自己負担', '審査・判断', '公式']);
   const list = el('div', 'card-grid');
   const sources = sourceCards();
   const draw = () => {
-    list.replaceChildren();
     const q = search.value.trim();
-    for (const item of items.filter((i) => !q || i.name.includes(q) || i.summary.includes(q))) {
-      const card = el('article', 'card');
-      const link = el('a', 'button secondary', '公式ページを開く');
+    const items = FUNDING.filter((item) =>
+      (!kindSelect.value || item.kind === kindSelect.value)
+      && (!q || item.name.includes(q) || item.summary.includes(q) || item.kind.includes(q)));
+    summary.textContent = `該当 ${items.length}件（全${FUNDING.length}件中）／確認日：2026-12-20・公式情報で確認。条件は改定されるため申込み前に公式ページで確認してください。`;
+    compare.tbody.replaceChildren();
+    list.replaceChildren();
+    for (const item of items) {
+      const link = el('a', '', '公式で確認');
       link.href = item.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
-      card.append(el('h3', '', item.name), el('p', '', item.summary),
+      const linkCell = el('td'); linkCell.append(link);
+      const tr = el('tr');
+      tr.append(el('td', '', item.name), el('td', '', item.kind),
+        el('td', '', item.repay), el('td', '', item.check), linkCell);
+      compare.tbody.append(tr);
+      const card = el('article', 'card');
+      const cardLink = el('a', 'button secondary', '公式ページを開く');
+      cardLink.href = item.url; cardLink.target = '_blank'; cardLink.rel = 'noopener noreferrer';
+      card.append(el('h3', '', item.name), el('p', 'meta', `種類：${item.kind}／${item.repay}`),
+        el('p', '', item.summary),
         el('p', 'meta', `出典：${item.source}／確認日：2026-12-20／確認状態：公式情報で確認。条件は改定されるため、申込み前に公式ページで最新の内容を確認してください。`),
-        link);
+        cardLink);
       list.append(card);
     }
-    if (!list.children.length) list.append(el('p', '', '該当する項目がありません。'));
+    if (!items.length) {
+      const tr = el('tr');
+      const td = el('td', '', '該当する項目がありません。条件を変えてください。');
+      td.colSpan = 5;
+      tr.append(td);
+      compare.tbody.append(tr);
+      list.append(el('p', '', '該当する項目がありません。'));
+    }
     for (const card of Array.from(sources.children) as HTMLElement[]) {
       card.style.display = !q || (card.textContent ?? '').includes(q) ? '' : 'none';
     }
   };
   search.addEventListener('input', draw);
+  kindSelect.addEventListener('change', draw);
   draw();
-  page.append(search, list, sources);
+  page.append(controls, summary, el('h2', '', '資金調達の比較表'), compare.wrap,
+    el('h2', '', '制度・方法の詳細'), list, sources);
   root.replaceChildren(page);
 }
 
@@ -992,7 +1070,7 @@ function route(): void {
   const hash = location.hash;
   if (hash.startsWith('#/deadlines')) renderDeadlines();
   else if (hash.startsWith('#/subsidies')) renderSubsidies();
-  else if (hash.startsWith('#/funding')) categorySearch('資金調達情報', '資金調達方法の特徴・利用条件・必要書類・公式窓口を整理します。制度の詳細は公式ページで確認してください。', FUNDING, '資金調達で検索（例：融資）');
+  else if (hash.startsWith('#/funding')) renderFunding();
   else if (hash.startsWith('#/markets')) renderMarkets();
   else if (hash.startsWith('#/national')) renderNational();
   else if (hash.startsWith('#/regions')) renderRegions();
